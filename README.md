@@ -1,3 +1,18 @@
+# BigBullApp
+
+BigBullApp, CloudStream tabanlı Android uygulamasının BigBullApp repositorisi önceden eklenmiş sürümüdür.
+
+- **Built-in repository:** `https://raw.githubusercontent.com/F0Rextasy/bigbullapp-cs/master/repo.json`
+- **Plugins list:** `https://raw.githubusercontent.com/F0Rextasy/bigbullapp-cs/builds/plugins.json`
+- **Build:** `./gradlew :app:assembleStableDebug`
+- **APK output:** `app/build/outputs/apk/stable/debug/app-stable-debug.apk`
+- **Release:** https://github.com/ailantus/BigBullApp/releases/tag/v1.0.0
+- **Details:** [BIGBULLAPP.md](BIGBULLAPP.md)
+
+Only use extensions and sources that comply with copyright and applicable law.
+
+---
+
 # CloudStream
 
 **⚠️ Warning: By default, this app doesn't provide any video sources; you have to install extensions to add functionality to the app.**
