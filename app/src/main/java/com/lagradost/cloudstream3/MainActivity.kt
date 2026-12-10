@@ -124,7 +124,6 @@ import com.lagradost.cloudstream3.ui.settings.Globals.isLayout
 import com.lagradost.cloudstream3.ui.settings.Globals.updateTv
 import com.lagradost.cloudstream3.ui.settings.SettingsGeneral
 import com.lagradost.cloudstream3.ui.setup.HAS_DONE_SETUP_KEY
-import com.lagradost.cloudstream3.ui.setup.SetupFragmentExtensions
 import com.lagradost.cloudstream3.utils.ApkInstaller
 import com.lagradost.cloudstream3.utils.AppContextUtils.getApiDubstatusSettings
 import com.lagradost.cloudstream3.utils.AppContextUtils.html
@@ -2033,18 +2032,17 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
         }
 
         try {
+            // BigBullApp ships ready to use; onboarding stays available from Settings if requested.
             if (getKey<Boolean>(HAS_DONE_SETUP_KEY, false) != true) {
-                navController.navigate(R.id.navigation_setup_language)
-                // If no plugins bring up extensions screen
-            } else if (PluginManager.getPluginsOnline().isEmpty()
-                && PluginManager.getPluginsLocal().isEmpty()
-//                && PREBUILT_REPOSITORIES.isNotEmpty()
-            ) {
-                navController.navigate(
-                    R.id.navigation_setup_extensions,
-                    SetupFragmentExtensions.newInstance(false)
-                )
+                PreferenceManager.getDefaultSharedPreferences(this).edit {
+                    // Turkey / Turkish locale and provider language; automatic device layout.
+                    putString(getString(R.string.locale_key), "tr-TR")
+                    putStringSet(getString(R.string.provider_lang_key), setOf("tr"))
+                    putInt(getString(R.string.app_layout_key), -1)
+                }
+                CommonActivity.setLocale(this, "tr-TR")
             }
+            setKey(HAS_DONE_SETUP_KEY, true)
         } catch (e: Exception) {
             logError(e)
         }
