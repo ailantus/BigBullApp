@@ -64,7 +64,12 @@ object MainActivityScreen : Screen {
                 remoteContentType = APK_CONTENT_TYPE,
                 versionName = BuildConfig.VERSION_NAME,
                 isPrerelease = BuildConfig.FLAVOR == "prerelease",
-                isDebug = BuildConfig.DEBUG,
+                // The .debug build type is shipped non-debuggable for faster
+                // cold start on TV boxes, so also treat the .debug package
+                // id as debug here: no automatic update dialog on startup
+                // (manual update checks from Settings still work).
+                isDebug = BuildConfig.DEBUG ||
+                    BuildConfig.APPLICATION_ID.endsWith(".debug"),
                 buildSha = activity.currentCommitHash(),
                 settings = settings,
                 updater = ApkUpdater,
