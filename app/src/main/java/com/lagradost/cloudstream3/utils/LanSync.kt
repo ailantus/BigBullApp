@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -22,8 +23,10 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.util.Base64
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.fragment.app.FragmentActivity
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.BuildConfig
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.getKey
@@ -34,7 +37,12 @@ import com.lagradost.cloudstream3.MainActivity
 import com.lagradost.cloudstream3.R
 import com.lagradost.cloudstream3.mvvm.Resource
 import com.lagradost.cloudstream3.mvvm.logError
+import com.lagradost.cloudstream3.amap
 import com.lagradost.cloudstream3.mvvm.safe
+import com.lagradost.cloudstream3.plugins.PluginManager
+import com.lagradost.cloudstream3.plugins.RepositoryManager
+import com.lagradost.cloudstream3.ui.settings.extensions.REPOSITORIES_KEY
+import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
 import com.lagradost.cloudstream3.ui.APIRepository
 import com.lagradost.cloudstream3.ui.player.CSPlayerEvent
 import com.lagradost.cloudstream3.ui.player.IPlayer
@@ -49,9 +57,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -164,7 +174,118 @@ object LanSync {
             }
         }
         root.put("positions", positions)
+
+        // Installed online extensions (matched by internalName on the peer,
+        // downloaded from its repositories when missing there)
+        val extensions = JSONArray()
+        safe {
+            for (plugin in PluginManager.getPluginsOnline()) {
+                extensions.put(
+                    JSONObject()
+                        .put("internalName", plugin.internalName)
+                        .put("url", plugin.url ?: "")
+                        .put("version", plugin.version)
+                )
+            }
+        }
+        root.put("extensions", extensions)
+
+        // Local plugin files, transferred as base64 (capped per file)
+        val localExtensions = JSONArray()
+        safe {
+            val dir = localPluginsDir()
+            dir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".cs3") && it.length() in 1..2_000_000 }
+                ?.forEach { file ->
+                    localExtensions.put(
+                        JSONObject()
+                            .put("fileName", file.name)
+                            .put("data", Base64.encodeToString(file.readBytes(), Base64.NO_WRAP))
+                    )
+                }
+        }
+        root.put("localExtensions", localExtensions)
         return root
+    }
+
+    private fun localPluginsDir(): File =
+        File(Environment.getExternalStorageDirectory().absolutePath + "/Cloudstream3/plugins")
+
+    /**
+     * Installs extensions exported by the peer that are missing here:
+     * online plugins are downloaded from this device's repositories
+     * (matched by internalName), local plugin files are written to the
+     * local plugins folder and hot-reloaded. Returns installed count.
+     */
+    suspend fun importExtensions(root: JSONObject, activity: FragmentActivity?): Int {
+        var count = 0
+
+        val extensions = root.optJSONArray("extensions") ?: JSONArray()
+        if (activity != null && extensions.length() > 0) {
+            val installed = PluginManager.getPluginsOnline().map { it.internalName }.toSet()
+            val missing = (0 until extensions.length())
+                .mapNotNull { extensions.optJSONObject(it) }
+                .filter { it.optString("internalName").isNotBlank() && it.optString("internalName") !in installed }
+            if (missing.isNotEmpty()) {
+                val urls = (getKey<Array<RepositoryData>>(REPOSITORIES_KEY) ?: emptyArray()) +
+                    RepositoryManager.PREBUILT_REPOSITORIES
+                val online = urls.toList().amap {
+                    RepositoryManager.getRepoPlugins(it) ?: emptyList()
+                }.flatten()
+                for (ext in missing) {
+                    val internalName = ext.optString("internalName")
+                    val wrapper = online.firstOrNull {
+                        it.plugin.internalName == internalName
+                    } ?: continue
+                    val ok = PluginManager.downloadPlugin(
+                        activity,
+                        wrapper.plugin.url,
+                        wrapper.plugin.fileHash,
+                        internalName,
+                        wrapper.repositoryData.url,
+                        true
+                    )
+                    if (ok) count++
+                }
+            }
+        }
+
+        val locals = root.optJSONArray("localExtensions") ?: JSONArray()
+        if (locals.length() > 0) {
+            val dir = localPluginsDir()
+            var wroteAny = false
+            try {
+                dir.mkdirs()
+            } catch (e: Throwable) {
+                logError(e)
+            }
+            for (i in 0 until locals.length()) {
+                val item = locals.optJSONObject(i) ?: continue
+                val fileName = item.optString("fileName")
+                if (!fileName.endsWith(".cs3")) continue
+                val data = safe { Base64.decode(item.optString("data"), Base64.NO_WRAP) }
+                    ?: continue
+                try {
+                    File(dir, fileName).writeBytes(data)
+                    wroteAny = true
+                    count++
+                } catch (e: Throwable) {
+                    logError(e)
+                }
+            }
+            if (wroteAny && activity != null) {
+                try {
+                    PluginManager.___DO_NOT_CALL_FROM_A_PLUGIN_hotReloadAllLocalPlugins(activity)
+                } catch (e: Throwable) {
+                    logError(e)
+                }
+            }
+        }
+
+        if (count > 0) {
+            safe { MainActivity.afterPluginsLoadedEvent.invoke(false) }
+        }
+        return count
     }
 
     /** Merges [root] (see [exportLibrary]) into this device. Returns imported bookmark count. */
@@ -284,14 +405,19 @@ object LanSync {
     }
 
     /** Pulls the peer library into this device, then pushes the merged library back. */
-    fun syncWithPeer(peerIp: String): String {
+    suspend fun syncWithPeer(peerIp: String, activity: FragmentActivity? = null): String {
         val remoteText = httpRequest("GET", peerIp, "/library", timeoutMs = 8000)
             ?: return "Bağlantı kurulamadı"
-        val imported = safe { importLibrary(JSONObject(remoteText)) } ?: 0
+        val remoteJson = JSONObject(remoteText)
+        val imported = safe { importLibrary(remoteJson) } ?: 0
+        val extImported = importExtensions(remoteJson, activity)
         val pushed = httpRequest("POST", peerIp, "/library", exportLibrary().toString(), timeoutMs = 8000)
-            ?: return "Alındı ($imported kayıt) ama karşıya gönderilemedi"
-        val pushedCount = safe { JSONObject(pushed).optInt("bookmarks", 0) } ?: 0
-        return "Senkron tamam: $imported kayıt alındı, $pushedCount kayıt karşıya aktarıldı"
+            ?: return "Alındı ($imported kayıt, $extImported eklenti) ama karşıya gönderilemedi"
+        val pushedObj = safe { JSONObject(pushed) }
+        val pushedCount = pushedObj?.optInt("bookmarks", 0) ?: 0
+        val pushedExt = pushedObj?.optInt("extensions", 0) ?: 0
+        return "Senkron tamam: $imported kayıt + $extImported eklenti alındı, " +
+            "$pushedCount kayıt + $pushedExt eklenti karşıya aktarıldı"
     }
 
     fun sendPlay(peerIp: String, url: String, apiName: String, name: String = ""): Boolean {
@@ -468,8 +594,13 @@ object LanSyncServer {
                     200 to LanSync.exportLibrary().toString()
 
                 method == "POST" && path == "/library" -> {
-                    val count = LanSync.importLibrary(JSONObject(body))
-                    200 to JSONObject().put("ok", true).put("bookmarks", count).toString()
+                    val json = JSONObject(body)
+                    val count = LanSync.importLibrary(json)
+                    val extCount = runBlocking {
+                        LanSync.importExtensions(json, activityRef.get() as? FragmentActivity)
+                    }
+                    200 to JSONObject().put("ok", true).put("bookmarks", count)
+                        .put("extensions", extCount).toString()
                 }
 
                 method == "POST" && path == "/play" -> {
@@ -967,7 +1098,7 @@ fun showDeviceLinkDialog(activity: Activity) {
         }
         setStatus("Senkronize ediliyor…")
         CoroutineScope(Dispatchers.IO).launch {
-            val result = LanSync.syncWithPeer(ip)
+            val result = LanSync.syncWithPeer(ip, activity as? FragmentActivity)
             activity.runOnUiThread {
                 status.text = result
                 showToast(activity, result, Toast.LENGTH_LONG)

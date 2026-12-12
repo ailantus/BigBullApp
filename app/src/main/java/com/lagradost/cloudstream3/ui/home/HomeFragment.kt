@@ -871,7 +871,7 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                 val show = !homeRemoteBar.isVisible
                 homeRemoteBar.isVisible = show
                 (homeRemoteFab.layoutParams as android.view.ViewGroup.MarginLayoutParams)
-                    .bottomMargin = if (show) 76.toPx else 16.toPx
+                    .bottomMargin = if (show) 108.toPx else 16.toPx
                 homeRemoteFab.requestLayout()
             }
             homeRemoteSeekbar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
