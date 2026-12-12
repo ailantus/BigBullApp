@@ -81,6 +81,7 @@ import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
 import com.lagradost.cloudstream3.utils.UIHelper.hideKeyboard
+import com.lagradost.cloudstream3.utils.UIHelper.showMainNavPopupMenu
 import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
 
@@ -250,6 +251,10 @@ class SearchFragment : BaseFragment<FragmentSearchBinding>(
             searchAutofitResults.setRecycledViewPool(SearchAdapter.sharedPool)
             searchAutofitResults.adapter = adapter
             searchLoadingBar.alpha = 0f
+        }
+
+        binding.searchMenuButton.setOnClickListener {
+            it.showMainNavPopupMenu(R.id.navigation_search)
         }
 
         binding.voiceSearch.setOnClickListener { searchView ->

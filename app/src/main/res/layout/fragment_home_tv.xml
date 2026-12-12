@@ -285,4 +285,17 @@
         app:icon="@drawable/ic_baseline_play_arrow_24"
         tools:ignore="ContentDescription"
         tools:visibility="visible" />
+
+    <!-- Placeholders so FragmentHomeBinding (from phone layout) binds on TV layout -->
+    <LinearLayout
+        android:id="@+id/home_bottom_sites_bar"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone">
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/home_sites_chip_group"
+            android:layout_width="0dp"
+            android:layout_height="0dp" />
+    </LinearLayout>
 </FrameLayout>

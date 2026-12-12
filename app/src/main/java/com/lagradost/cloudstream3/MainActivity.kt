@@ -562,7 +562,9 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
         binding?.apply {
             navRailView.isVisible = isNavVisible && isLandscape()
-            navView.isVisible = isNavVisible && !isLandscape()
+            // Phone: bottom bar is replaced by the top-left settings menu
+            // (see UIHelper.showMainNavPopupMenu); TV/landscape keeps the rail.
+            navView.isVisible = isNavVisible && !isLandscape() && !isLayout(PHONE)
             navHostFragment.apply {
                 val marginPx = resources.getDimensionPixelSize(R.dimen.nav_rail_view_width)
                 layoutParams =
@@ -1381,6 +1383,11 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
                     } else {
                         ___DO_NOT_CALL_FROM_A_PLUGIN_loadAllOnlinePlugins(this@MainActivity)
                     }
+
+                    // BigBullApp: preselected sites come pre-installed on first run
+                    PluginManager.___DO_NOT_CALL_FROM_A_PLUGIN_downloadBundledPluginsAndLoad(
+                        this@MainActivity
+                    )
 
                     //Automatically download not existing plugins, using mode specified.
                     /*val autoDownloadPlugin = AutoDownloadMode.getEnum(

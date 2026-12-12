@@ -634,6 +634,97 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
     private var currentApiName: String? = null
     private var toggleRandomButton = false
+    private var homeSitesSignature: String? = null
+
+    /**
+     * Bottom sites bar (phone home): chips for every installed site.
+     * Tap switches the homepage site, long-press opens that site's own
+     * settings when the plugin provides them (otherwise the site selector).
+     */
+    private fun refreshHomeSitesBar(binding: FragmentHomeBinding, selectedApiName: String?) {
+        // Bottom sites bar hidden on request; site switching lives in the
+        // top-left site button (and its selector) on the home hero.
+        binding.homeBottomSitesBar.isGone = true
+        return
+
+        val ctx = context ?: return
+        if (!isLayout(PHONE)) {
+            binding.homeBottomSitesBar.isGone = true
+            return
+        }
+
+        val validAPIs = ctx.filterProviderByPreferredMedia()
+        val pinned = DataStoreHelper.pinnedProviders.toList()
+        val pinnedApis = pinned.asReversed()
+            .mapNotNull { name -> validAPIs.firstOrNull { it.name == name } }
+        val rest = validAPIs.filterNot { pinned.contains(it.name) }
+            .sortedBy { it.name.lowercase() }
+        val sites = mutableListOf<MainAPI>().apply {
+            add(noneApi)
+            add(randomApi)
+            addAll(pinnedApis)
+            addAll(rest)
+        }
+
+        // No real provider installed yet: nothing useful to show
+        binding.homeBottomSitesBar.isVisible = sites.size > 2
+        if (sites.size <= 2) return
+
+        val group = binding.homeSitesChipGroup
+        val signature = sites.joinToString("|") { it.name }
+        if (signature == homeSitesSignature) {
+            for (i in 0 until group.childCount) {
+                (group.getChildAt(i) as? Chip)?.apply {
+                    isChecked = tag == selectedApiName
+                }
+            }
+            return
+        }
+        homeSitesSignature = signature
+
+        val isMultiLang = ctx.getApiProviderLangSettings().let { set ->
+            set.size > 1 || set.contains(AllLanguagesName)
+        }
+
+        group.removeAllViews()
+        for (api in sites) {
+            val displayName = ctx.getDisplayName(api.name) ?: api.name
+            val label = if (isMultiLang) {
+                "${getFlagFromIso(api.lang)?.plus(" ") ?: ""}$displayName"
+            } else {
+                displayName
+            }
+            val chip = Chip(ctx, null, R.style.ChipFilled).apply {
+                text = label
+                tag = api.name
+                isCheckable = true
+                isChecked = api.name == selectedApiName
+                isFocusable = false
+                setOnClickListener {
+                    if (api.name != selectedApiName) {
+                        homeViewModel.loadAndCancel(api.name, forceReload = true, fromUI = true)
+                    }
+                }
+                setOnLongClickListener {
+                    val plugin = api.sourcePlugin?.let { PluginManager.plugins[it] } as? Plugin
+                    val openSettings = plugin?.openSettings
+                    if (openSettings != null) {
+                        try {
+                            openSettings.invoke(it.context.getActivity() ?: it.context)
+                        } catch (e: Throwable) {
+                            logError(e)
+                        }
+                    } else {
+                        ctx.selectHomepage(api.name) { selected ->
+                            homeViewModel.loadAndCancel(selected, forceReload = true, fromUI = true)
+                        }
+                    }
+                    true
+                }
+            }
+            group.addView(chip)
+        }
+    }
 
     private var bottomSheetDialog: BottomSheetDialog? = null
 
@@ -698,7 +789,9 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             homeMasterRecycler.setRecycledViewPool(ParentItemAdapter.sharedPool)
             homeMasterRecycler.adapter = homeMasterAdapter
 
-            homeApiFab.isVisible = isLayout(PHONE)
+            // Replaced on phone by the top-left site button + bottom sites bar
+            homeApiFab.isVisible = false
+            refreshHomeSitesBar(this, currentApiName)
 
             homePreviewReloadProvider.setOnClickListener {
                 homeViewModel.loadAndCancel(
@@ -825,8 +918,14 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             binding.apply {
                 homeApiFab.text = displayApiName
                 homeChangeApi.text = displayApiName
+                // Phone hero site pill lives in the first recycler item; update
+                // it here if that header is currently attached (it re-binds
+                // from apiName on attach otherwise). No-op on TV (id absent).
+                homeMasterRecycler.findViewHolderForAdapterPosition(0)?.itemView
+                    ?.findViewById<TextView>(R.id.home_top_site_button)?.text = displayApiName
                 homePreviewReloadProvider.isGone = (apiName == noneApi.name)
                 homePreviewSearchButton.isGone = (apiName == noneApi.name)
+                refreshHomeSitesBar(this, apiName)
             }
         }
 

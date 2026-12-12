@@ -191,11 +191,51 @@
         android:id="@+id/home_master_recycler"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipToPadding="false"
         android:descendantFocusability="afterDescendants"
         android:nextFocusLeft="@id/nav_rail_view"
+        android:paddingBottom="12dp"
         app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
         tools:listitem="@layout/homepage_parent"
         tools:visibility="gone" />
+
+    <!-- Bottom: installed sites (providers). Tapping a chip switches the homepage site. -->
+    <LinearLayout
+        android:id="@+id/home_bottom_sites_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="?attr/primaryGrayBackground"
+        android:elevation="8dp"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="20dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/home_sites"
+            android:textColor="?attr/textColor"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:scrollbars="none">
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/home_sites_chip_group"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                app:chipSpacingHorizontal="8dp"
+                app:chipSpacingVertical="4dp"
+                app:singleSelection="true"
+                app:singleLine="true" />
+        </HorizontalScrollView>
+    </LinearLayout>
 
     <TextClock
             android:id="@+id/home_clock"
@@ -217,6 +257,7 @@
         android:id="@+id/home_random"
         style="@style/ExtendedFloatingActionButton"
         android:layout_gravity="bottom|start"
+        android:layout_marginBottom="96dp"
         android:text="@string/home_random"
         android:textColor="?attr/textColor"
         android:visibility="gone"

@@ -72,6 +72,7 @@ import com.google.android.material.chip.ChipGroup
 import com.google.android.material.progressindicator.CircularProgressIndicatorSpec
 import com.google.android.material.progressindicator.IndeterminateDrawable
 import com.lagradost.cloudstream3.CloudStreamApp.Companion.context
+import com.lagradost.cloudstream3.CloudStreamApp.Companion.getActivity
 import com.lagradost.cloudstream3.CommonActivity.activity
 import com.lagradost.cloudstream3.CommonActivity.showToast
 import com.lagradost.cloudstream3.R
@@ -676,6 +677,69 @@ object UIHelper {
 
         popup.setOnMenuItemClickListener {
             it.onMenuItemClick()
+            true
+        }
+
+        popup.show()
+        return popup
+    }
+
+    /**
+     * Main destinations menu shown from the top-left settings button.
+     * Replaces the phone bottom navigation bar: home / search / library /
+     * downloads / settings live inside this popup instead.
+     */
+    @SuppressLint("RestrictedApi")
+    fun View.showMainNavPopupMenu(currentDestinationId: Int? = null): PopupMenu {
+        val ctw = ContextThemeWrapper(context, R.style.PopupMenu)
+        val popup = PopupMenu(
+            ctw,
+            this,
+            Gravity.START,
+            androidx.appcompat.R.attr.actionOverflowMenuStyle,
+            0
+        )
+
+        val items = listOf(
+            Triple(R.id.navigation_home, R.drawable.home_icon_selector, R.string.title_home),
+            Triple(R.id.navigation_search, R.drawable.search_icon, R.string.title_search),
+            Triple(R.id.navigation_library, R.drawable.library_icon_selector, R.string.library),
+            Triple(R.id.navigation_downloads, R.drawable.netflix_download, R.string.title_downloads),
+            Triple(R.id.navigation_settings, R.drawable.settings_icon_selector, R.string.title_settings),
+        )
+        items.forEachIndexed { index, (id, iconRes, titleRes) ->
+            popup.menu.add(0, id, index, titleRes).apply {
+                setIcon(iconRes)
+            }
+        }
+
+        (popup.menu as? MenuBuilder)?.setOptionalIconsVisible(true)
+
+        popup.setOnMenuItemClickListener { item ->
+            val destinationId = item.itemId
+            if (destinationId == currentDestinationId) return@setOnMenuItemClickListener true
+            try {
+                val activity = context.getActivity()
+                val navHostFragment =
+                    (activity as? FragmentActivity)?.supportFragmentManager
+                        ?.findFragmentById(R.id.nav_host_fragment) as? NavHostFragment
+                val navController = navHostFragment?.navController
+                if (navController == null || navController.currentDestination?.id == destinationId) {
+                    activity.navigate(destinationId)
+                } else {
+                    navController.navigate(
+                        destinationId,
+                        null,
+                        NavOptions.Builder()
+                            .setLaunchSingleTop(true)
+                            .setRestoreState(true)
+                            .setPopUpTo(navController.graph.startDestinationId, false)
+                            .build()
+                    )
+                }
+            } catch (t: Throwable) {
+                logError(t)
+            }
             true
         }
 

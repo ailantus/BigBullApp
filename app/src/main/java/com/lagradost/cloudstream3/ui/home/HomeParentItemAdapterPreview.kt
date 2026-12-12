@@ -56,6 +56,14 @@ import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.ImageLoader.loadImage
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showBottomDialog
 import com.lagradost.cloudstream3.utils.SingleSelectionHelper.showOptionSelectStringRes
+import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.plugins.Plugin
+import com.lagradost.cloudstream3.plugins.PluginManager
+import com.lagradost.cloudstream3.ui.APIRepository.Companion.noneApi
+import com.lagradost.cloudstream3.ui.APIRepository.Companion.randomApi
+import com.lagradost.cloudstream3.ui.home.HomeFragment.Companion.selectHomepage
+import com.lagradost.cloudstream3.utils.UIHelper.navigate
+import com.lagradost.cloudstream3.utils.UIHelper.showMainNavPopupMenu
 import com.lagradost.cloudstream3.utils.UIHelper.fixPaddingStatusbarMargin
 import com.lagradost.cloudstream3.utils.UIHelper.fixPaddingStatusbarView
 import com.lagradost.cloudstream3.utils.UIHelper.populateChips
@@ -640,6 +648,36 @@ class HomeParentItemAdapterPreview(
             }
 
             (binding as? FragmentHomeHeadBinding)?.apply {
+                // Top-left: settings menu containing the main destinations
+                // (home/search/library/downloads/settings, replacing the bottom bar)
+                homeTopSettingsButton.setOnClickListener { view ->
+                    view.showMainNavPopupMenu(R.id.navigation_home)
+                }
+
+                // Top-left: site selector; long-press opens the current site's own settings when available
+                homeTopSiteButton.setOnClickListener { view ->
+                    view.context.selectHomepage(viewModel.apiName.value) { api ->
+                        viewModel.loadAndCancel(api, forceReload = true, fromUI = true)
+                    }
+                }
+                homeTopSiteButton.setOnLongClickListener { view ->
+                    val plugin = APIHolder.getApiFromNameNull(viewModel.apiName.value)
+                        ?.sourcePlugin?.let { PluginManager.plugins[it] } as? Plugin
+                    val openSettings = plugin?.openSettings
+                    if (openSettings != null) {
+                        try {
+                            openSettings.invoke(view.context.getActivity() ?: view.context)
+                        } catch (e: Throwable) {
+                            logError(e)
+                        }
+                    } else {
+                        view.context.selectHomepage(viewModel.apiName.value) { api ->
+                            viewModel.loadAndCancel(api, forceReload = true, fromUI = true)
+                        }
+                    }
+                    true
+                }
+
                 homeSearch.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
                     override fun onQueryTextSubmit(query: String): Boolean {
                         viewModel.queryTextSubmit(query)
@@ -686,6 +724,7 @@ class HomeParentItemAdapterPreview(
 
                     previewViewpager.isVisible = true
                     previewViewpagerText.isVisible = true
+                    (binding as? FragmentHomeHeadBinding)?.homePreviewPlayHolder?.isVisible = true
                     alternativeAccountPadding?.isVisible = false
                     (binding as? FragmentHomeHeadTvBinding)?.apply {
                         homePreviewInfoBtt.isVisible = true
@@ -701,6 +740,7 @@ class HomeParentItemAdapterPreview(
                 is Resource.Loading -> {
                     previewViewpager.isGone = true
                     previewViewpagerText.isGone = true
+                    (binding as? FragmentHomeHeadBinding)?.homePreviewPlayHolder?.isGone = true
                     homePreviewShimmer?.isVisible = true
                     homePreviewShimmer?.startShimmer()
                 }
@@ -712,6 +752,7 @@ class HomeParentItemAdapterPreview(
                     previewViewpager.setCurrentItem(0, false)
                     previewViewpager.isVisible = false
                     previewViewpagerText.isVisible = false
+                    (binding as? FragmentHomeHeadBinding)?.homePreviewPlayHolder?.isGone = true
                     alternativeAccountPadding?.isVisible = true
                     (binding as? FragmentHomeHeadTvBinding)?.apply {
                         homePreviewInfoBtt.isVisible = false
@@ -790,6 +831,24 @@ class HomeParentItemAdapterPreview(
             previewViewpager.apply {
                 observe(viewModel.preview) {
                     updatePreview(it)
+                }
+                // NOTE: do not observe apiName here. View.observe removes any
+                // existing observers for the same lifecycle owner/LiveData,
+                // which would detach HomeFragment's apiName observer (the one
+                // that updates the TV provider pill). HomeFragment updates this
+                // button's text instead; set the current value on attach here.
+                (binding as? FragmentHomeHeadBinding)?.apply {
+                    val name = viewModel.apiName.value
+                    if (name != null) {
+                        val buttonContext = homeTopSiteButton.context
+                        homeTopSiteButton.text = when (name) {
+                            noneApi.name -> buttonContext.getString(R.string.none)
+                            randomApi.name -> buttonContext.getString(R.string.home_random)
+                            else -> name
+                        }
+                        homeTopSiteButton.contentDescription =
+                            buttonContext.getString(R.string.home_site_options)
+                    }
                 }
                 /*if (binding is FragmentHomeHeadTvBinding) {
                     observe(viewModel.apiName) { name ->

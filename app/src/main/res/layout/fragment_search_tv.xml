@@ -28,6 +28,13 @@
             android:orientation="horizontal"
             app:layout_scrollFlags="scroll|enterAlways">
 
+            <!-- Placeholder so FragmentSearchBinding (from phone layout) binds on TV layout -->
+            <ImageView
+                android:id="@+id/search_menu_button"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+
             <ImageView
                 android:id="@+id/voice_search"
                 android:layout_width="25dp"

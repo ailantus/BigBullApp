@@ -50,6 +50,7 @@ import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.hideKeyboard
 import com.lagradost.cloudstream3.utils.UIHelper.navigate
+import com.lagradost.cloudstream3.utils.UIHelper.showMainNavPopupMenu
 import com.lagradost.cloudstream3.utils.UIHelper.setAppBarNoScrollFlagsOnTV
 import java.net.URI
 
@@ -88,6 +89,9 @@ class DownloadFragment : BaseFragment<FragmentDownloadsBinding>(
         hideKeyboard()
         binding.downloadAppbar.setAppBarNoScrollFlagsOnTV()
         binding.downloadDeleteAppbar.setAppBarNoScrollFlagsOnTV()
+        binding.downloadMenuButton.setOnClickListener {
+            it.showMainNavPopupMenu(R.id.navigation_downloads)
+        }
 
         observe(downloadViewModel.headerCards) { cards ->
             when (cards) {

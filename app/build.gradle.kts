@@ -153,7 +153,9 @@ android {
             )
         }
         debug {
-            isDebuggable = true
+            // Temporarily false for faster ART cold start on TV box; keeps
+            // the .debug applicationId so it updates in place over debug builds.
+            isDebuggable = false
             applicationIdSuffix = ".debug"
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

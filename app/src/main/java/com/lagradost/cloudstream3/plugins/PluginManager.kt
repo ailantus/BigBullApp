@@ -50,6 +50,7 @@ import com.lagradost.cloudstream3.plugins.RepositoryManager.sha256
 import com.lagradost.cloudstream3.ui.settings.extensions.REPOSITORIES_KEY
 import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
 import com.lagradost.cloudstream3.utils.AppContextUtils.getApiProviderLangSettings
+import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.Coroutines.main
 import com.lagradost.cloudstream3.utils.ExtractorApi
@@ -69,6 +70,7 @@ import java.io.InputStreamReader
 // Different keys for local and not since local can be removed at any time without app knowing, hence the local are getting rebuilt on every app start
 const val PLUGINS_KEY = "PLUGINS_KEY"
 const val PLUGINS_KEY_LOCAL = "PLUGINS_KEY_LOCAL"
+const val BUNDLED_PLUGINS_INSTALLED_KEY = "BUNDLED_PLUGINS_INSTALLED_KEY"
 
 const val EXTENSIONS_CHANNEL_ID = "cloudstream3.extensions"
 const val EXTENSIONS_CHANNEL_NAME = "Extensions"
@@ -442,6 +444,74 @@ object PluginManager {
         // }
 
         Log.i(TAG, "Plugin download done!")
+    }
+
+    /**
+     * BigBullApp bundled extensions: on first run, download the preselected
+     * Turkish sites from the BigBullApp repository so they come pre-installed.
+     * Runs once (retries on later launches until every bundled plugin is present),
+     * so a plugin the user removes afterwards is not forced back.
+     */
+    @Suppress("FunctionName")
+    @InternalAPI
+    @Throws
+    suspend fun ___DO_NOT_CALL_FROM_A_PLUGIN_downloadBundledPluginsAndLoad(activity: Activity) {
+        assertNonRecursiveCallstack()
+
+        if (getKey<Boolean>(BUNDLED_PLUGINS_INSTALLED_KEY) == true) return
+
+        val bundledNames = listOf(
+            "FullHDFilmizlesene",
+            "FilmModu",
+            "DiziYou",
+            "DiziPal",
+            "Dizilla",
+        )
+        fun normalize(name: String) = name.lowercase().filter { it.isLetterOrDigit() }
+        val wanted = bundledNames.map { normalize(it) }.toSet()
+
+        val bigBullRepo = PREBUILT_REPOSITORIES.firstOrNull {
+            it.url == RepositoryManager.BIGBULL_REPOSITORY_URL
+        } ?: return
+
+        val onlinePlugins = getRepoPlugins(bigBullRepo) ?: return
+        val targets = onlinePlugins.filter { wrapper ->
+            normalize(wrapper.plugin.name) in wanted ||
+                normalize(wrapper.plugin.internalName) in wanted
+        }
+        if (targets.isEmpty()) return
+
+        val present = mutableListOf<String>()
+        targets.amap { wrapper ->
+            val sitePlugin = wrapper.plugin
+            val path = getPluginPath(activity, sitePlugin.internalName, wrapper.repositoryData.url)
+            val success = if (path.exists()) {
+                true
+            } else {
+                downloadPlugin(
+                    activity,
+                    sitePlugin.url,
+                    sitePlugin.fileHash,
+                    sitePlugin.internalName,
+                    wrapper.repositoryData.url,
+                    true
+                )
+            }
+            if (success) present.add(sitePlugin.name)
+        }
+
+        loadedOnlinePlugins = true
+
+        if (present.map { normalize(it) }.toSet().containsAll(wanted)) {
+            setKey(BUNDLED_PLUGINS_INSTALLED_KEY, true)
+            // Fresh installs open on FullHDFilmizlesene instead of the empty homepage
+            if (DataStoreHelper.currentHomePage.isNullOrBlank()) {
+                DataStoreHelper.currentHomePage = bundledNames.first()
+            }
+        }
+
+        afterPluginsLoadedEvent.invoke(false)
+        Log.i(TAG, "Bundled plugins present: $present")
     }
 
     @Throws

@@ -348,6 +348,8 @@
     <string name="actor_supporting">Yardımcı</string>
     <string name="actor_background">Geri plan</string>
     <string name="home_source">Kaynak</string>
+    <string name="home_sites">Siteler</string>
+    <string name="home_site_options">Site seçenekleri</string>
     <string name="home_random">Rastgele</string>
     <string name="coming_soon">Çok yakında…</string>
     <string name="quality_cam">Cam</string>

@@ -215,6 +215,8 @@ class HomeViewModel : ViewModel() {
         //println("loaded ${api.name}")
         onGoingLoad?.cancel()
         isCurrentlyLoadingName = api.name
+        // Update the provider label immediately; load() posts it again
+        _apiName.postValue(api.name)
         onGoingLoad = load(api)
     }
 
@@ -340,6 +342,9 @@ class HomeViewModel : ViewModel() {
 
         when (val data = repo?.getMainPage(1, null)) {
             is Resource.Success -> {
+                // Superseded by a newer provider selection while loading;
+                // do not let this stale result overwrite the new provider
+                if (isCurrentlyLoadingName != api.name) return@ioSafe
                 try {
                     expandable.clear()
                     data.value.forEach { home ->
@@ -404,15 +409,17 @@ class HomeViewModel : ViewModel() {
             }
 
             is Resource.Failure -> {
-                @Suppress("UNNECESSARY_NOT_NULL_ASSERTION")
-                _page.postValue(data!!)
-                @Suppress("UNNECESSARY_NOT_NULL_ASSERTION")
-                _preview.postValue(data!!)
+                if (isCurrentlyLoadingName == api.name) {
+                    @Suppress("UNNECESSARY_NOT_NULL_ASSERTION")
+                    _page.postValue(data!!)
+                    @Suppress("UNNECESSARY_NOT_NULL_ASSERTION")
+                    _preview.postValue(data!!)
+                }
             }
 
             else -> Unit
         }
-        isCurrentlyLoadingName = null
+        if (isCurrentlyLoadingName == api.name) isCurrentlyLoadingName = null
     }
 
     fun click(callback: SearchClickCallback) {
@@ -513,6 +520,12 @@ class HomeViewModel : ViewModel() {
             // if we don't need to reload and we have a valid homepage or currently loading the same thing then return
             val currentLoading = isCurrentlyLoadingName
             if (!forceReload && (currentPage is Resource.Success && currentPage.value.isNotEmpty() || (currentLoading != null && currentLoading == preferredApiName))) {
+                return@ioSafe
+            }
+
+            // A stale (non-forced) reload must not clobber a provider the user
+            // just switched to while that provider is still loading
+            if (!forceReload && currentLoading != null && preferredApiName != null && preferredApiName != currentLoading) {
                 return@ioSafe
             }
 

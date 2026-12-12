@@ -59,18 +59,6 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
         }
 
         /**
-         * Here we set the themes, this *can* be deferred for faster instant login,
-         * but has some consequences that makes it undesirable even if it is slower
-         *
-         * CommonActivity.init : loads the correct locale for default_account
-         * loadThemes : loads the correct color on the toast when logging in
-         * */
-        CommonActivity.init(this)
-        loadThemes(this)
-        enableEdgeToEdgeCompat()
-        setNavigationBarColorCompat(R.attr.primaryBlackBackground)
-
-        /**
          * To avoid touching the UI layer, we use the raw state before the viewmodel is created
          * to enable us to skip account selection but still use the ergonomics of AccountState
          * */
@@ -91,6 +79,35 @@ class AccountSelectActivity2 : FragmentActivity(), BiometricCallback {
                 sortedBy = sortByInt { it.keyIndex }
             )
         )
+
+        // Fast path for the common single-account case: forward to MainActivity
+        // (which runs CommonActivity.init/loadThemes itself) without paying for
+        // theme/locale/settings initialization here first. This is the cold
+        // start path on TV boxes and low-end phones.
+        if (
+            !isFromMainActivity &&
+            !isEditingFromMainActivity &&
+            initialState.accounts.data.size == 1
+        ) {
+            val currentAccount = initialState.accounts.data[initialState.lastLoginKeyIndex]
+            if (currentAccount != null && currentAccount.lockPin == null) {
+                DataStoreHelper.setAccount(currentAccount, showToast = false)
+                navigateToMainActivity()
+                return
+            }
+        }
+
+        /**
+         * Here we set the themes, this *can* be deferred for faster instant login,
+         * but has some consequences that makes it undesirable even if it is slower
+         *
+         * CommonActivity.init : loads the correct locale for default_account
+         * loadThemes : loads the correct color on the toast when logging in
+         * */
+        CommonActivity.init(this)
+        loadThemes(this)
+        enableEdgeToEdgeCompat()
+        setNavigationBarColorCompat(R.attr.primaryBlackBackground)
 
         val settings = AppSettings(this)
         val skipAccountSelection = settings.security.skipAccountSelection.get()
