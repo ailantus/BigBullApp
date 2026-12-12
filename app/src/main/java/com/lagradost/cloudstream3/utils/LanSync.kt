@@ -12,6 +12,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
@@ -32,6 +34,10 @@ import com.lagradost.cloudstream3.mvvm.Resource
 import com.lagradost.cloudstream3.mvvm.logError
 import com.lagradost.cloudstream3.mvvm.safe
 import com.lagradost.cloudstream3.ui.APIRepository
+import com.lagradost.cloudstream3.ui.player.CSPlayerEvent
+import com.lagradost.cloudstream3.ui.player.IPlayer
+import com.lagradost.cloudstream3.ui.player.PlayerEventSource
+import com.lagradost.cloudstream3.ui.player.PlayerView
 import com.lagradost.cloudstream3.utils.AppContextUtils.loadResult
 import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
@@ -49,6 +55,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -287,6 +294,38 @@ object LanSync {
         return httpRequest("POST", peerIp, "/play", body, timeoutMs = 5000) != null
     }
 
+    /** Sends a playback command (play/pause/toggle/seek_forward/seek_backward/next/prev/seek_to). */
+    fun sendControl(peerIp: String, command: String, positionMs: Long? = null): JSONObject? {
+        val body = JSONObject().put("command", command)
+        if (positionMs != null) body.put("positionMs", positionMs)
+        val text = httpRequest("POST", peerIp, "/control", body.toString(), timeoutMs = 5000)
+            ?: return null
+        return safe { JSONObject(text) }
+    }
+
+    fun playbackStatus(peerIp: String): JSONObject? {
+        val text = httpRequest("GET", peerIp, "/playback", timeoutMs = 5000) ?: return null
+        return safe { JSONObject(text) }
+    }
+
+    fun formatPlaybackTime(ms: Long?): String {
+        if (ms == null || ms < 0) return "--:--"
+        val totalSeconds = ms / 1000
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
+        val seconds = totalSeconds % 60
+        return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds)
+        else "%d:%02d".format(minutes, seconds)
+    }
+
+    fun statusText(status: JSONObject?): String {
+        if (status == null || !status.optBoolean("ok", false)) return "Cihaza ulaşılamadı"
+        val state = if (status.optBoolean("isPlaying")) "Oynuyor" else "Duraklatıldı"
+        val pos = if (status.has("positionMs") && !status.isNull("positionMs")) status.optLong("positionMs") else null
+        val dur = if (status.has("durationMs") && !status.isNull("durationMs")) status.optLong("durationMs") else null
+        return "$state: ${formatPlaybackTime(pos)} / ${formatPlaybackTime(dur)}"
+    }
+
     /** Sends the currently shown title (result screen) to the linked peer device. */
     fun sendTitleToPeer(context: android.content.Context, url: String, apiName: String, name: String = "") {
         val peer = peerIp()
@@ -298,8 +337,15 @@ object LanSync {
         CoroutineScope(Dispatchers.IO).launch {
             val ok = sendPlay(peer, url, apiName, name)
             val msg = if (ok) "TV'ye gönderildi" else "TV'ye ulaşılamadı (aynı ağda mı?)"
-            (context as? Activity)?.runOnUiThread { showToast(msg, Toast.LENGTH_LONG) }
-                ?: context.mainLooper?.let { android.os.Handler(it).post { showToast(msg, Toast.LENGTH_LONG) } }
+            val act = context as? Activity
+            if (act != null) {
+                act.runOnUiThread {
+                    showToast(msg, Toast.LENGTH_LONG)
+                    if (ok) showRemoteDialog(act, peer)
+                }
+            } else {
+                context.mainLooper?.let { android.os.Handler(it).post { showToast(msg, Toast.LENGTH_LONG) } }
+            }
         }
     }
 }
@@ -431,11 +477,108 @@ object LanSyncServer {
                     200 to JSONObject().put("ok", true).toString()
                 }
 
+                method == "POST" && path == "/control" -> handleControl(body)
+
+                method == "GET" && path == "/playback" -> {
+                    val status = queryPlaybackStatus()
+                    if (status == null) 404 to JSONObject().put("ok", false).toString()
+                    else 200 to status.toString()
+                }
+
                 else -> 404 to JSONObject().put("ok", false).toString()
             }
         } catch (e: Throwable) {
             logError(e)
             500 to JSONObject().put("ok", false).toString()
+        }
+    }
+
+    private fun <T> onMainSync(block: () -> T): T? {
+        val latch = CountDownLatch(1)
+        var result: T? = null
+        Handler(Looper.getMainLooper()).post {
+            try {
+                result = block()
+            } catch (e: Throwable) {
+                logError(e)
+            } finally {
+                latch.countDown()
+            }
+        }
+        latch.await(3000, TimeUnit.MILLISECONDS)
+        return result
+    }
+
+    private fun findActivePlayer(activity: Activity): IPlayer? {
+        val root = activity.window?.decorView ?: return null
+        val queue = ArrayDeque<View>()
+        queue.add(root)
+        var fallback: PlayerView? = null
+        while (queue.isNotEmpty()) {
+            val view = queue.removeFirst()
+            if (view is PlayerView) {
+                if (view.player.isActive()) return view.player
+                if (fallback == null) fallback = view
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) queue.add(view.getChildAt(i))
+            }
+        }
+        return fallback?.player
+    }
+
+    private fun playerStatusJson(player: IPlayer): JSONObject {
+        val playing = runCatching { player.getIsPlaying() }.getOrNull() ?: false
+        val position = runCatching { player.getPosition() }.getOrNull()
+        val duration = runCatching { player.getDuration() }.getOrNull()
+        return JSONObject()
+            .put("ok", true)
+            .put("isPlaying", playing)
+            .put("positionMs", position ?: JSONObject.NULL)
+            .put("durationMs", duration ?: JSONObject.NULL)
+    }
+
+    private fun queryPlaybackStatus(): JSONObject? {
+        val activity = activityRef.get() ?: return null
+        return onMainSync {
+            val player = findActivePlayer(activity) ?: return@onMainSync null
+            playerStatusJson(player)
+        }
+    }
+
+    private fun handleControl(body: String): Pair<Int, String> {
+        val json = try {
+            JSONObject(body)
+        } catch (e: Throwable) {
+            return 400 to JSONObject().put("ok", false).toString()
+        }
+        val command = json.optString("command")
+        val known = setOf(
+            "play", "pause", "toggle", "seek_forward", "seek_backward", "next", "prev", "seek_to"
+        )
+        if (command !in known) {
+            return 400 to JSONObject().put("ok", false).put("error", "unknown_command").toString()
+        }
+        val activity = activityRef.get()
+            ?: return 404 to JSONObject().put("ok", false).put("error", "no_activity").toString()
+        val status = onMainSync {
+            val player = findActivePlayer(activity) ?: return@onMainSync null
+            when (command) {
+                "play" -> player.handleEvent(CSPlayerEvent.Play, PlayerEventSource.Sync)
+                "pause" -> player.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.Sync)
+                "toggle" -> player.handleEvent(CSPlayerEvent.PlayPauseToggle, PlayerEventSource.Sync)
+                "seek_forward" -> player.handleEvent(CSPlayerEvent.SeekForward, PlayerEventSource.Sync)
+                "seek_backward" -> player.handleEvent(CSPlayerEvent.SeekBack, PlayerEventSource.Sync)
+                "next" -> player.handleEvent(CSPlayerEvent.NextEpisode, PlayerEventSource.Sync)
+                "prev" -> player.handleEvent(CSPlayerEvent.PrevEpisode, PlayerEventSource.Sync)
+                "seek_to" -> player.seekTo(json.optLong("positionMs"), PlayerEventSource.Sync)
+            }
+            playerStatusJson(player)
+        }
+        return if (status == null) {
+            404 to JSONObject().put("ok", false).put("error", "no_player").toString()
+        } else {
+            200 to status.toString()
         }
     }
 
@@ -503,6 +646,71 @@ class LanSyncService : Service() {
     }
 }
 
+/** Playback remote row: prev-episode, seek back, play/pause toggle, seek forward, next-episode. */
+private fun remoteControlsRow(
+    activity: Activity,
+    peerProvider: () -> String?,
+    onStatus: (String) -> Unit,
+): LinearLayout {
+    val row = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+    }
+    fun addButton(icon: Int, description: String, command: String) {
+        val button = ImageButton(activity).apply {
+            setImageResource(icon)
+            contentDescription = description
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                val peer = peerProvider()
+                if (peer.isNullOrBlank()) {
+                    onStatus("Önce cihaz bağla")
+                    return@setOnClickListener
+                }
+                onStatus("Gönderiliyor…")
+                CoroutineScope(Dispatchers.IO).launch {
+                    val status = LanSync.sendControl(peer, command)
+                    val text = LanSync.statusText(status)
+                    activity.runOnUiThread { onStatus(text) }
+                }
+            }
+        }
+        row.addView(button)
+    }
+    addButton(android.R.drawable.ic_media_previous, "Önceki bölüm", "prev")
+    addButton(android.R.drawable.ic_media_rew, "Geri sar", "seek_backward")
+    addButton(android.R.drawable.ic_media_play, "Başlat / Duraklat", "toggle")
+    addButton(android.R.drawable.ic_media_ff, "İleri sar", "seek_forward")
+    addButton(android.R.drawable.ic_media_next, "Sonraki bölüm", "next")
+    return row
+}
+
+/** Remote-control dialog shown after sending a title to the peer device. */
+fun showRemoteDialog(activity: Activity, peerIp: String) {
+    val padding = (16 * activity.resources.displayMetrics.density).toInt()
+    val layout = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(padding, padding, padding, 0)
+    }
+    val status = TextView(activity).apply {
+        text = "Durum alınıyor…"
+        gravity = Gravity.CENTER
+    }
+    layout.addView(status)
+    layout.addView(remoteControlsRow(activity, { peerIp }) { status.text = it })
+
+    AlertDialog.Builder(activity)
+        .setTitle(activity.getString(R.string.lan_devices_title))
+        .setView(layout)
+        .setNegativeButton(android.R.string.cancel, null)
+        .show()
+
+    CoroutineScope(Dispatchers.IO).launch {
+        val initial = LanSync.playbackStatus(peerIp)
+        activity.runOnUiThread { status.text = LanSync.statusText(initial) }
+    }
+}
+
 /** Connection dialog shown from the top-left settings menu. */
 fun showDeviceLinkDialog(activity: Activity) {
     val padding = (16 * activity.resources.displayMetrics.density).toInt()
@@ -553,6 +761,13 @@ fun showDeviceLinkDialog(activity: Activity) {
     buttons.addView(connectButton)
     buttons.addView(syncButton)
     layout.addView(buttons)
+
+    // Remote playback controls for the linked device
+    layout.addView(
+        remoteControlsRow(activity, {
+            ipEdit.text?.toString()?.trim()?.takeIf { it.isNotBlank() } ?: LanSync.peerIp()
+        }) { status.text = it }
+    )
 
     findButton.setOnClickListener {
         setStatus("Cihaz aranıyor…")
