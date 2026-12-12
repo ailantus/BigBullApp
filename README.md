@@ -6,10 +6,41 @@ BigBullApp, CloudStream tabanlı Android uygulamasının BigBullApp repositorisi
 - **Plugins list:** `https://raw.githubusercontent.com/F0Rextasy/bigbullapp-cs/builds/plugins.json`
 - **Build:** `./gradlew :app:assembleStableDebug`
 - **APK output:** `app/build/outputs/apk/stable/debug/app-stable-debug.apk`
-- **Release:** https://github.com/ailantus/BigBullApp/releases/tag/v1.0.0
+- **Release:** https://github.com/ailantus/BigBullApp/releases/tag/v4.9.8
 - **Details:** [BIGBULLAPP.md](BIGBULLAPP.md)
 
 Only use extensions and sources that comply with copyright and applicable law.
+
+## Özellikler
+
+### Kurulum ve açılış
+- İlk açılışta kurulum sihirbazı atlanır; uygulama Türkçe ve Türkiye varsayılanlarıyla açılır.
+- Birinci açılışta şu eklentiler otomatik kurulur: **FullHDFilmizlesene, FilmModu, Diziyou, DiziPal, Dizilla** (sonrasında Ayarlar > Eklentiler'den kaldırılabilirler; bir kez silinen zorla geri yüklenmez).
+- Hızlı soğuk açılış: tek hesaplı hızlı yol ve debuggable olmayan derleme sayesinde TV box'larda saniyeler içinde açılır.
+- Uygulama içi güncelleme kanalı: açılışta GitHub Releases kontrol edilir. Sürüm asset'i uygulama sürümüyle aynı adlandırılır (örn. `4.9.8.apk`); yeni sürüm yayınlandığında açılışta güncelleme penceresi çıkar.
+
+### Ana ekran
+- Üstte tam ekran hero (afiş) alanı; afişin altında **Filmi Oynat** düğmesi.
+- Sol üstte **sabit** menü: ⚙️ düğmesi Ana sayfa / Ara / Kütüphane / İndirilenler / Ayarlar ve Bağlı cihazlar'ı içeren menüyü açar; sayfa kaydırılsa da üstte kalır.
+- Sol üstte **kaynak (sağlayıcı) seçimi** de sabittir: site adına dokununca site listesi açılır, uzun basınca sitenin kendi ayarları açılır (varsa).
+- Alt sekmeler yerine tüm yönlendirme sol üst menüden yapılır.
+- Sağlayıcı değişimi anında yansır; eski sağlayıcının geç gelen yüklemesi yeni seçimi ezemez.
+
+### Sonuç sayfası
+- **Filmi Oynat** ve **TV'ye Gönder** düğmeleri yan yana durur.
+- Filmi Oynat'a basınca film hemen başlamaz; önce seçenekler çıkar: **Bu cihazda oynat / TV'de oynat**.
+- Dizi sayfalarında da devam düğmesinin yanında TV'ye Gönder bulunur.
+
+### Aynı ağdaki cihazlar (telefon ↔ Android TV Box)
+- İki cihaz aynı ağda birbirini bulup bağlanır: sol üst menü → **Bağlı cihazlar → Cihazı Bul → Bağlan** (ya da IP yazarak).
+- Bağlantı bir arka plan servisiyle kalıcıdır; uygulama kapalıyken bile diğer cihaz bağlanabilir.
+- **Kütüphane senkronu:** yer imleri, izlemeye devam edilenler, kaldığın konumlar ve **kurulu eklentiler** iki cihaz arasında senkronize olur; karşıda eksik eklenti otomatik kurulur.
+- **TV'ye Gönder:** Telefonda bir başlığı seçip TV'ye gönderirsin; başlık box'ta açılır.
+- **Uzaktan kumanda:** Gönderimden sonra (veya Bağlı cihazlar ekranından) başlat/duraklat, önceki/sonraki bölüm ve **tam genişlikte zaman çubuğu** (kaydırarak konum atlama, canlı konum göstergesi) karşı cihazı kontrol eder.
+- Ana ekranda sağ alttaki 📺 kumanda simgesi, alttaki kumanda çubuğunu açıp kapatır (sabit değildir).
+
+---
+
 
 ---
 
