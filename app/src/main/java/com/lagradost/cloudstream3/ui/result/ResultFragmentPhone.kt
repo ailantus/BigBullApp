@@ -732,6 +732,7 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                     resultResumeParent.isVisible = false
                     resultPlayParent.isVisible = true
                     resultResumeProgressHolder.isVisible = false
+                    resultSendToTvSeries.isVisible = false
                     return@observeNullable
                 }
                 resultResumeParent.isVisible = true
@@ -757,8 +758,10 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                         this.progress = progress.progress
                     }
                     resultResumeProgressHolder.isVisible = true
+                    resultSendToTvSeries.isVisible = true
                 } ?: run {
                     resultResumeProgressHolder.isVisible = false
+                    resultSendToTvSeries.isVisible = false
                     if (!resume.isMovie) {
                         resultNextSeriesButton.isVisible = true
                         resultNextSeriesButton.text = context?.getNameFull(
@@ -773,7 +776,14 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                 }
 
                 resultResumeSeriesButton.setOnClickListener {
-                    resumeAction(storedData, resume)
+                    showPlaybackOptions {
+                        resumeAction(storedData, resume)
+                    }
+                }
+                resultSendToTvSeries.setOnClickListener {
+                    val (url, apiName, name) = viewModel.currentTitleUrlAndApi()
+                        ?: return@setOnClickListener
+                    LanSync.sendTitleToPeer(requireContext(), url, apiName, name)
                 }
                 resultNextSeriesButton.setOnClickListener {
                     resumeAction(storedData, resume)
@@ -884,27 +894,11 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                     resultPlayMovie.setOnClickListener {
                         // Don't start playback on this device immediately:
                         // let the user choose this device or the linked TV
-                        val ctx = requireContext()
-                        AlertDialog.Builder(ctx, R.style.AlertDialogCustom)
-                            .setTitle(R.string.lan_play_options_title)
-                            .setItems(
-                                arrayOf(
-                                    ctx.getString(R.string.lan_play_on_phone),
-                                    ctx.getString(R.string.lan_play_on_tv),
-                                )
-                            ) { _, which ->
-                                if (which == 0) {
-                                    viewModel.handleAction(
-                                        EpisodeClickEvent(ACTION_CLICK_DEFAULT, ep)
-                                    )
-                                } else {
-                                    val (url, apiName, name) = viewModel.currentTitleUrlAndApi()
-                                        ?: return@setItems
-                                    LanSync.sendTitleToPeer(ctx, url, apiName, name)
-                                }
-                            }
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .show()
+                        showPlaybackOptions {
+                            viewModel.handleAction(
+                                EpisodeClickEvent(ACTION_CLICK_DEFAULT, ep)
+                            )
+                        }
                     }
                     resultPlayMovie.setOnLongClickListener {
                         viewModel.handleAction(
@@ -1452,6 +1446,29 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                 }
             }
         }
+    }
+
+    /** Playback choice instead of starting on this device immediately. */
+    private fun showPlaybackOptions(onPhonePlay: () -> Unit) {
+        val ctx = context ?: return
+        AlertDialog.Builder(ctx, R.style.AlertDialogCustom)
+            .setTitle(R.string.lan_play_options_title)
+            .setItems(
+                arrayOf(
+                    ctx.getString(R.string.lan_play_on_phone),
+                    ctx.getString(R.string.lan_play_on_tv),
+                )
+            ) { _, which ->
+                if (which == 0) {
+                    onPhonePlay()
+                } else {
+                    val (url, apiName, name) = viewModel.currentTitleUrlAndApi()
+                        ?: return@setItems
+                    LanSync.sendTitleToPeer(ctx, url, apiName, name)
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun resumeAction(
