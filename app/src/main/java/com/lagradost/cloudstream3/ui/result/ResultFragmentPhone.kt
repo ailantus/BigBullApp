@@ -882,9 +882,29 @@ open class ResultFragmentPhone : BaseFragment<FragmentResultSwipeBinding>(
                 (data as? Resource.Success)?.value?.let { (text, ep) ->
                     resultPlayMovie.setText(text)
                     resultPlayMovie.setOnClickListener {
-                        viewModel.handleAction(
-                            EpisodeClickEvent(ACTION_CLICK_DEFAULT, ep)
-                        )
+                        // Don't start playback on this device immediately:
+                        // let the user choose this device or the linked TV
+                        val ctx = requireContext()
+                        AlertDialog.Builder(ctx, R.style.AlertDialogCustom)
+                            .setTitle(R.string.lan_play_options_title)
+                            .setItems(
+                                arrayOf(
+                                    ctx.getString(R.string.lan_play_on_phone),
+                                    ctx.getString(R.string.lan_play_on_tv),
+                                )
+                            ) { _, which ->
+                                if (which == 0) {
+                                    viewModel.handleAction(
+                                        EpisodeClickEvent(ACTION_CLICK_DEFAULT, ep)
+                                    )
+                                } else {
+                                    val (url, apiName, name) = viewModel.currentTitleUrlAndApi()
+                                        ?: return@setItems
+                                    LanSync.sendTitleToPeer(ctx, url, apiName, name)
+                                }
+                            }
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show()
                     }
                     resultPlayMovie.setOnLongClickListener {
                         viewModel.handleAction(

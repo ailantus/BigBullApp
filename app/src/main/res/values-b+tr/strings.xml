@@ -357,6 +357,9 @@
     <string name="lan_find_device">Cihazı Bul</string>
     <string name="lan_connect">Bağlan</string>
     <string name="lan_sync_library">Kütüphaneyi Senkronize Et</string>
+    <string name="lan_play_options_title">Oynatma seçenekleri</string>
+    <string name="lan_play_on_phone">Bu cihazda oynat</string>
+    <string name="lan_play_on_tv">TV\'de oynat</string>
     <string name="home_random">Rastgele</string>
     <string name="coming_soon">Çok yakında…</string>
     <string name="quality_cam">Cam</string>

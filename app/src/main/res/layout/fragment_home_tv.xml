@@ -287,6 +287,12 @@
         tools:visibility="visible" />
 
     <!-- Placeholders so FragmentHomeBinding (from phone layout) binds on TV layout -->
+    <ImageButton
+        android:id="@+id/home_fixed_menu_button"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/home_bottom_sites_bar"
         android:layout_width="0dp"

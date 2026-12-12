@@ -699,16 +699,19 @@
                                 android:id="@+id/result_play_parent"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginVertical="5dp">
+                                android:layout_marginVertical="5dp"
+                                android:orientation="horizontal">
 
                                 <com.google.android.material.button.MaterialButton
                                     android:id="@+id/result_play_movie"
                                     style="@style/WhiteButton"
-                                    android:layout_width="match_parent"
+                                    android:layout_width="0dp"
+                                    android:layout_weight="1"
                                     android:layout_gravity="center_vertical"
                                     android:layout_marginStart="0dp"
                                     android:layout_marginEnd="0dp"
                                     android:nextFocusUp="@id/result_bookmark_Button"
+                                    android:nextFocusRight="@id/result_send_to_tv"
                                     android:nextFocusDown="@id/result_download_movie"
                                     android:text="@string/play_movie_button"
                                     android:visibility="visible"
@@ -717,6 +720,22 @@
                                     <requestFocus />
 
                                 </com.google.android.material.button.MaterialButton>
+
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/result_send_to_tv"
+                                    style="@style/BlackButton"
+                                    android:layout_width="0dp"
+                                    android:layout_weight="1"
+                                    android:layout_gravity="center_vertical"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_marginEnd="0dp"
+                                    android:nextFocusUp="@id/result_bookmark_Button"
+                                    android:nextFocusLeft="@id/result_play_movie"
+                                    android:nextFocusDown="@id/result_download_movie"
+                                    android:text="@string/lan_send_to_tv"
+                                    android:visibility="gone"
+                                    app:icon="@drawable/ic_baseline_public_24"
+                                    tools:visibility="visible" />
                             </LinearLayout>
                             <!--<com.google.android.material.button.MaterialButton
                                     android:nextFocusUp="@id/result_play_movie"
@@ -743,16 +762,6 @@
                                 android:layout_marginTop="5dp"
                                 app:download_layout="@layout/download_button_layout" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/result_send_to_tv"
-                                style="@style/BlackButton"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="5dp"
-                                android:visibility="gone"
-                                android:text="@string/lan_send_to_tv"
-                                app:icon="@drawable/ic_baseline_public_24"
-                                tools:visibility="visible" />
 
                             <!--<androidx.core.widget.ContentLoadingProgressBar
                                     android:layout_width="match_parent"

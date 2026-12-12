@@ -82,7 +82,9 @@ import com.lagradost.cloudstream3.utils.EmptyEvent
 import com.lagradost.cloudstream3.utils.SubtitleHelper.getFlagFromIso
 import com.lagradost.cloudstream3.utils.TvChannelUtils
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
+import com.lagradost.cloudstream3.utils.UIHelper.fixPaddingStatusbarMargin
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
+import com.lagradost.cloudstream3.utils.UIHelper.showMainNavPopupMenu
 import com.lagradost.cloudstream3.utils.UIHelper.getSpanCount
 import com.lagradost.cloudstream3.utils.UIHelper.navigate
 import com.lagradost.cloudstream3.utils.UIHelper.popupMenuNoIconsAndNoStringRes
@@ -792,6 +794,14 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             // Replaced on phone by the top-left site button + bottom sites bar
             homeApiFab.isVisible = false
             refreshHomeSitesBar(this, currentApiName)
+
+            // Fixed top-left settings/menu button (always visible, even
+            // after the hero header scrolls away; phone only)
+            homeFixedMenuButton.isVisible = isLayout(PHONE)
+            fixPaddingStatusbarMargin(homeFixedMenuButton)
+            homeFixedMenuButton.setOnClickListener { view ->
+                view.showMainNavPopupMenu(R.id.navigation_home)
+            }
 
             homePreviewReloadProvider.setOnClickListener {
                 homeViewModel.loadAndCancel(

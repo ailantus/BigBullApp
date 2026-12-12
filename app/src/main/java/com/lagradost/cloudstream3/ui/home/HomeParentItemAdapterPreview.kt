@@ -648,13 +648,8 @@ class HomeParentItemAdapterPreview(
             }
 
             (binding as? FragmentHomeHeadBinding)?.apply {
-                // Top-left: settings menu containing the main destinations
-                // (home/search/library/downloads/settings, replacing the bottom bar)
-                homeTopSettingsButton.setOnClickListener { view ->
-                    view.showMainNavPopupMenu(R.id.navigation_home)
-                }
-
                 // Top-left: site selector; long-press opens the current site's own settings when available
+                // (the settings/menu button is a fixed overlay in HomeFragment)
                 homeTopSiteButton.setOnClickListener { view ->
                     view.context.selectHomepage(viewModel.apiName.value) { api ->
                         viewModel.loadAndCancel(api, forceReload = true, fromUI = true)

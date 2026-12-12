@@ -477,6 +477,9 @@
     <string name="lan_find_device">Find device</string>
     <string name="lan_connect">Connect</string>
     <string name="lan_sync_library">Sync library</string>
+    <string name="lan_play_options_title">Playback options</string>
+    <string name="lan_play_on_phone">Play on this device</string>
+    <string name="lan_play_on_tv">Play on TV</string>
     <string name="home_random">Random</string>
     <string name="coming_soon">Coming soon…</string>
     <string name="quality_cam">Cam</string>
