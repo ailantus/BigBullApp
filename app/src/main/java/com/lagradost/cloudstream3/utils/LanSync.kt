@@ -544,9 +544,49 @@ object LanSyncServer {
             .put("durationMs", duration ?: JSONObject.NULL)
     }
 
+    private fun findMediaPlayer(activity: Activity): androidx.media3.common.Player? {
+        val root = activity.window?.decorView ?: return null
+        val queue = ArrayDeque<View>()
+        queue.add(root)
+        val candidates = mutableListOf<androidx.media3.common.Player>()
+        while (queue.isNotEmpty()) {
+            val view = queue.removeFirst()
+            if (view is androidx.media3.ui.PlayerView) {
+                view.player?.let { candidates.add(it) }
+            }
+            if (view is ViewGroup) {
+                for (i in 0 until view.childCount) queue.add(view.getChildAt(i))
+            }
+        }
+        return candidates.firstOrNull { runCatching { it.isPlaying }.getOrDefault(false) }
+            ?: candidates.firstOrNull {
+                runCatching { it.playbackState != androidx.media3.common.Player.STATE_IDLE }
+                    .getOrDefault(false)
+            }
+            ?: candidates.firstOrNull()
+    }
+
+    private fun mediaPlayerStatusJson(player: androidx.media3.common.Player): JSONObject {
+        val duration = runCatching { player.duration }.getOrNull()
+        return JSONObject()
+            .put("ok", true)
+            .put("isPlaying", runCatching { player.isPlaying }.getOrDefault(false))
+            .put("positionMs", runCatching { player.currentPosition }.getOrNull() ?: JSONObject.NULL)
+            .put(
+                "durationMs",
+                if (duration == null || duration == androidx.media3.common.C.TIME_UNSET) {
+                    JSONObject.NULL
+                } else {
+                    duration
+                }
+            )
+    }
+
     private fun queryPlaybackStatus(): JSONObject? {
         val activity = activityRef.get() ?: return null
         return onMainSync {
+            val mediaPlayer = findMediaPlayer(activity)
+            if (mediaPlayer != null) return@onMainSync mediaPlayerStatusJson(mediaPlayer)
             val player = findActivePlayer(activity) ?: return@onMainSync null
             playerStatusJson(player)
         }
@@ -568,8 +608,9 @@ object LanSyncServer {
         val activity = activityRef.get()
             ?: return 404 to JSONObject().put("ok", false).put("error", "no_activity").toString()
         val status = onMainSync {
-            val player = findActivePlayer(activity)
-            if (player == null) {
+            val iPlayer = findActivePlayer(activity)
+            val mediaPlayer = findMediaPlayer(activity)
+            if (iPlayer == null && mediaPlayer == null) {
                 // No active player yet (e.g. title was just sent here and
                 // its result page is showing): pressing play/pause should
                 // start playback by activating the focused play button.
@@ -585,6 +626,24 @@ object LanSyncServer {
                 }
                 return@onMainSync null
             }
+            // Episode skip needs the app player; transport/seek goes
+            // through the Media3 player when available.
+            if (mediaPlayer != null && command != "next" && command != "prev") {
+                when (command) {
+                    "play" -> mediaPlayer.play()
+                    "pause" -> mediaPlayer.pause()
+                    "toggle" -> if (mediaPlayer.isPlaying) mediaPlayer.pause() else mediaPlayer.play()
+                    "seek_forward" -> mediaPlayer.seekTo(
+                        mediaPlayer.currentPosition + 10_000
+                    )
+                    "seek_backward" -> mediaPlayer.seekTo(
+                        (mediaPlayer.currentPosition - 10_000).coerceAtLeast(0)
+                    )
+                    "seek_to" -> mediaPlayer.seekTo(json.optLong("positionMs"))
+                }
+                return@onMainSync mediaPlayerStatusJson(mediaPlayer)
+            }
+            val player = iPlayer ?: return@onMainSync null
             when (command) {
                 "play" -> player.handleEvent(CSPlayerEvent.Play, PlayerEventSource.Sync)
                 "pause" -> player.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.Sync)

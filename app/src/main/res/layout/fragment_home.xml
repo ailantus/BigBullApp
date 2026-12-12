@@ -237,6 +237,83 @@
         </HorizontalScrollView>
     </LinearLayout>
 
+    <!-- Pinned bottom remote bar: visible on phone home while a peer
+         device is linked (LanSync.peerIp). Contains playback status,
+         a time scrubber and play/pause + episode skip buttons. -->
+    <LinearLayout
+        android:id="@+id/home_remote_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="?attr/primaryGrayBackground"
+        android:elevation="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="16dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/home_remote_status"
+            android:layout_width="110dp"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="?attr/textColor"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/home_remote_seekbar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="6dp" />
+
+        <ImageButton
+            android:id="@+id/home_remote_prev"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="Önceki bölüm"
+            android:src="@android:drawable/ic_media_previous"
+            app:tint="?attr/textColor" />
+
+        <ImageButton
+            android:id="@+id/home_remote_toggle"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="Başlat / Duraklat"
+            android:src="@android:drawable/ic_media_play"
+            app:tint="?attr/textColor" />
+
+        <ImageButton
+            android:id="@+id/home_remote_next"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="Sonraki bölüm"
+            android:src="@android:drawable/ic_media_next"
+            app:tint="?attr/textColor" />
+    </LinearLayout>
+
+    <!-- Remote icon: toggles the bottom remote bar on/off (phone, linked peer only) -->
+    <ImageButton
+        android:id="@+id/home_remote_fab"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/home_top_bar_button_bg"
+        android:contentDescription="@string/lan_devices_title"
+        android:padding="14dp"
+        android:src="@drawable/cast"
+        android:visibility="gone"
+        app:tint="@color/white" />
+
     <TextClock
             android:id="@+id/home_clock"
             android:layout_width="wrap_content"

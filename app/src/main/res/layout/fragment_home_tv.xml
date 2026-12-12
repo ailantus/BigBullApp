@@ -288,6 +288,44 @@
 
     <!-- Placeholders so FragmentHomeBinding (from phone layout) binds on TV layout -->
     <LinearLayout
+        android:id="@+id/home_remote_bar"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/home_remote_status"
+            android:layout_width="0dp"
+            android:layout_height="0dp" />
+
+        <SeekBar
+            android:id="@+id/home_remote_seekbar"
+            android:layout_width="0dp"
+            android:layout_height="0dp" />
+
+        <ImageButton
+            android:id="@+id/home_remote_prev"
+            android:layout_width="0dp"
+            android:layout_height="0dp" />
+
+        <ImageButton
+            android:id="@+id/home_remote_toggle"
+            android:layout_width="0dp"
+            android:layout_height="0dp" />
+
+        <ImageButton
+            android:id="@+id/home_remote_next"
+            android:layout_width="0dp"
+            android:layout_height="0dp" />
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/home_remote_fab"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <LinearLayout
         android:id="@+id/home_fixed_top_bar"
         android:layout_width="0dp"
         android:layout_height="0dp"

@@ -77,11 +77,19 @@ import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.attachBackPressedCallback
 import com.lagradost.cloudstream3.utils.BackPressedCallbackHelper.detachBackPressedCallback
 import com.lagradost.cloudstream3.utils.Coroutines.ioSafe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.lagradost.cloudstream3.utils.DataStoreHelper
 import com.lagradost.cloudstream3.utils.EmptyEvent
 import com.lagradost.cloudstream3.utils.SubtitleHelper.getFlagFromIso
 import com.lagradost.cloudstream3.utils.TvChannelUtils
 import com.lagradost.cloudstream3.utils.UIHelper.dismissSafe
+import android.widget.SeekBar
+import androidx.lifecycle.lifecycleScope
+import com.lagradost.cloudstream3.utils.LanSync
 import com.lagradost.cloudstream3.utils.UIHelper.fixPaddingStatusbarMargin
 import com.lagradost.cloudstream3.utils.UIHelper.fixSystemBarsPadding
 import com.lagradost.cloudstream3.utils.UIHelper.showMainNavPopupMenu
@@ -636,6 +644,54 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
 
     private var currentApiName: String? = null
     private var toggleRandomButton = false
+    private var remoteScrubbing = false
+
+    /** Sends a playback command to the linked peer device and updates the pinned remote bar. */
+    private fun sendRemoteCommand(command: String, positionMs: Long? = null) {
+        val peer = LanSync.peerIp() ?: run {
+            showToast("Önce cihaz bağla", Toast.LENGTH_LONG)
+            return
+        }
+        ioSafe {
+            val status = LanSync.sendControl(peer, command, positionMs)
+            withContext(Dispatchers.Main) {
+                binding?.homeRemoteStatus?.text = LanSync.statusText(status)
+            }
+        }
+    }
+
+    /** Polls the linked device's playback status into the pinned bottom remote bar. */
+    private fun startRemoteBarPolling() {
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val peer = LanSync.peerIp()
+                if (peer != null) {
+                    val status = LanSync.playbackStatus(peer)
+                    withContext(Dispatchers.Main) {
+                        binding?.apply {
+                            homeRemoteFab.isVisible = isLayout(PHONE) && peer != null
+                            if (!remoteScrubbing && status != null && status.optBoolean("ok", false)) {
+                                val duration = if (status.has("durationMs") && !status.isNull("durationMs")) {
+                                    status.optLong("durationMs")
+                                } else 0L
+                                val position = if (status.has("positionMs") && !status.isNull("positionMs")) {
+                                    status.optLong("positionMs")
+                                } else 0L
+                                if (duration > 0) {
+                                    homeRemoteSeekbar.max =
+                                        duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                    homeRemoteSeekbar.progress =
+                                        position.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                                }
+                                homeRemoteStatus.text = LanSync.statusText(status)
+                            }
+                        }
+                    }
+                }
+                delay(2000)
+            }
+        }
+    }
     private var homeSitesSignature: String? = null
 
     /**
@@ -807,6 +863,39 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
                     homeViewModel.loadAndCancel(api, forceReload = true, fromUI = true)
                 }
             }
+            // Bottom remote bar is toggled by the remote (cast) icon button;
+            // it is not pinned visible. The icon itself is shown only while
+            // a peer device is linked.
+            homeRemoteFab.isVisible = isLayout(PHONE) && LanSync.peerIp() != null
+            homeRemoteFab.setOnClickListener {
+                val show = !homeRemoteBar.isVisible
+                homeRemoteBar.isVisible = show
+                (homeRemoteFab.layoutParams as android.view.ViewGroup.MarginLayoutParams)
+                    .bottomMargin = if (show) 76.toPx else 16.toPx
+                homeRemoteFab.requestLayout()
+            }
+            homeRemoteSeekbar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(bar: SeekBar) {
+                    remoteScrubbing = true
+                }
+
+                override fun onStopTrackingTouch(bar: SeekBar) {
+                    remoteScrubbing = false
+                    sendRemoteCommand("seek_to", bar.progress.toLong())
+                }
+
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        homeRemoteStatus.text =
+                            "Konum: ${LanSync.formatPlaybackTime(progress.toLong())}"
+                    }
+                }
+            })
+            homeRemotePrev.setOnClickListener { sendRemoteCommand("prev") }
+            homeRemoteToggle.setOnClickListener { sendRemoteCommand("toggle") }
+            homeRemoteNext.setOnClickListener { sendRemoteCommand("next") }
+            startRemoteBarPolling()
+
             homeFixedSiteButton.setOnLongClickListener { view ->
                 // Long-press opens the current site's own settings when available
                 val plugin = APIHolder.getApiFromNameNull(currentApiName)
