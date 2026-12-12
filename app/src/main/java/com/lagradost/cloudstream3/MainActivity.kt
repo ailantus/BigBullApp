@@ -1360,8 +1360,18 @@ class MainActivity : AppCompatActivity(), ColorPickerDialogListener, BiometricCa
 
         ioSafe { SafeFile.check(this@MainActivity) }
 
-        // Same-network device linking (phone <-> TV box sync / send-to-TV)
+        // Same-network device linking (phone <-> TV box sync / send-to-TV).
+        // The foreground service keeps the listener reachable after the
+        // UI is closed, so the peer device can always connect afterwards.
         ioSafe { LanSyncServer.start(this@MainActivity) }
+        try {
+            androidx.core.content.ContextCompat.startForegroundService(
+                this@MainActivity,
+                android.content.Intent(this@MainActivity, com.lagradost.cloudstream3.utils.LanSyncService::class.java)
+            )
+        } catch (e: Throwable) {
+            logError(e)
+        }
 
         if (PluginManager.checkSafeModeFile()) {
             safe {

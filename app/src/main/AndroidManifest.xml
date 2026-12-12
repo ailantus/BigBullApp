@@ -271,6 +271,14 @@
             android:foregroundServiceType="dataSync"
             android:exported="false" />
 
+        <!-- Keeps the same-network device link (LanSync) server reachable
+             while the UI is closed, e.g. phone -> TV box send-to-TV/sync -->
+        <service
+            android:name=".utils.LanSyncService"
+            android:enabled="true"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
+
         <!-- Necessary for WorkManager services: https://stackoverflow.com/a/77186316 -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

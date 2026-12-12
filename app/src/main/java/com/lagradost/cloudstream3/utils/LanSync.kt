@@ -1,10 +1,21 @@
 package com.lagradost.cloudstream3.utils
 
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import androidx.core.app.NotificationCompat
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -298,9 +309,15 @@ object LanSyncServer {
     @Volatile
     private var started = false
     private var activityRef = WeakReference<Activity>(null)
+    private var appContextRef = WeakReference<Context>(null)
 
     fun start(activity: Activity) {
         activityRef = WeakReference(activity)
+        startWithContext(activity)
+    }
+
+    fun startWithContext(context: Context) {
+        appContextRef = WeakReference(context.applicationContext)
         if (started) return
         started = true
         CoroutineScope(Dispatchers.IO).launch {
@@ -423,8 +440,66 @@ object LanSyncServer {
     }
 
     private fun openOnThisDevice(url: String, apiName: String, name: String) {
-        val activity = activityRef.get() as? androidx.fragment.app.FragmentActivity ?: return
-        activity.loadResult(url, apiName, name)
+        val activity = activityRef.get()
+        if (activity != null && !activity.isDestroyed && !activity.isFinishing) {
+            (activity as? androidx.fragment.app.FragmentActivity)?.loadResult(url, apiName, name)
+            return
+        }
+        // UI is closed (e.g. TV launcher): bring the app to the front first,
+        // then open the title once MainActivity has registered itself.
+        val ctx = appContextRef.get() ?: return
+        try {
+            ctx.startActivity(
+                Intent(ctx, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            )
+            Handler(Looper.getMainLooper()).postDelayed({
+                (activityRef.get() as? androidx.fragment.app.FragmentActivity)
+                    ?.loadResult(url, apiName, name)
+            }, 1500)
+        } catch (e: Throwable) {
+            logError(e)
+        }
+    }
+}
+
+/**
+ * Foreground service that keeps the LanSync HTTP server reachable while
+ * the UI is closed (started from MainActivity). Without it, closing the
+ * app on the TV box killed the listening socket and the phone could find
+ * the device once, then fail to connect afterwards.
+ */
+class LanSyncService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        LanSyncServer.startWithContext(applicationContext)
+        val channelId = "lan_sync_channel"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
+                NotificationChannel(channelId, "Bağlı cihazlar", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val notif = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(applicationInfo.icon)
+            .setContentTitle("BigBullApp")
+            .setContentText("Aynı ağdaki cihaz bağlantısı açık (${LanSync.localIpAddress() ?: ""}:$LAN_SYNC_PORT)")
+            .setOngoing(true)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(NOTIFICATION_ID, notif)
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+
+    companion object {
+        const val NOTIFICATION_ID = 8899
     }
 }
 
@@ -469,7 +544,11 @@ fun showDeviceLinkDialog(activity: Activity) {
     }
     val findButton = Button(activity).apply { text = activity.getString(R.string.lan_find_device) }
     val connectButton = Button(activity).apply { text = activity.getString(R.string.lan_connect) }
-    val syncButton = Button(activity).apply { text = activity.getString(R.string.lan_sync_library) }
+    // Icon-only sync button (label kept as content description)
+    val syncButton = ImageButton(activity).apply {
+        setImageResource(R.drawable.ic_baseline_autorenew_24)
+        contentDescription = activity.getString(R.string.lan_sync_library)
+    }
     buttons.addView(findButton)
     buttons.addView(connectButton)
     buttons.addView(syncButton)
@@ -498,12 +577,23 @@ fun showDeviceLinkDialog(activity: Activity) {
         setStatus("Bağlanılıyor…")
         CoroutineScope(Dispatchers.IO).launch {
             val info = LanSync.ping(ip)
-            activity.runOnUiThread {
-                if (info != null && info.optBoolean("ok", false)) {
-                    LanSync.savePeerIp(ip)
+            if (info != null && info.optBoolean("ok", false)) {
+                LanSync.savePeerIp(ip)
+                activity.runOnUiThread {
                     status.text = "Bağlandı: ${info.optString("name")} ($ip)"
+                }
+                return@launch
+            }
+            // Saved/typed IP did not answer (e.g. DHCP changed it): rediscover once
+            val found = LanSync.discoverPeer()
+            val retryInfo = found?.let { LanSync.ping(it.first) }
+            activity.runOnUiThread {
+                if (found != null && retryInfo != null && retryInfo.optBoolean("ok", false)) {
+                    ipEdit.setText(found.first)
+                    LanSync.savePeerIp(found.first)
+                    status.text = "Bağlandı (otomatik bulundu): ${retryInfo.optString("name")} (${found.first})"
                 } else {
-                    status.text = "Bağlanılamadı (IP / aynı ağ kontrol et)"
+                    status.text = "Bağlanılamadı — box'ta uygulamayı açıp tekrar dene"
                 }
             }
         }
