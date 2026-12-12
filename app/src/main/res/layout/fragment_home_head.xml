@@ -36,33 +36,14 @@
             android:orientation="horizontal"
             android:paddingHorizontal="0dp">
 
-            <!-- Settings/menu button is a fixed overlay in fragment_home
-                 (home_fixed_menu_button) so it never scrolls away; leave
-                 space for it here so the site pill does not slide under it -->
-            <!-- Top-left: current site / site options (opens site selector) -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/home_top_site_button"
-                style="@style/Widget.Material3.Button"
-                android:layout_width="wrap_content"
+            <!-- Settings/menu + site selector are a fixed overlay in
+                 fragment_home (home_fixed_top_bar) so they never scroll
+                 away; leave space for them here so search does not slide
+                 underneath. -->
+            <View
+                android:layout_width="215dp"
                 android:layout_height="40dp"
-                android:layout_gravity="center_vertical"
-                android:layout_marginStart="60dp"
-                android:backgroundTint="#99000000"
-                android:ellipsize="end"
-                android:maxEms="6"
-                android:maxLines="1"
-                android:minHeight="0dp"
-                android:minWidth="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="@string/home_source"
-                android:textAllCaps="false"
-                android:textColor="@color/white"
-                android:textSize="13sp"
-                app:icon="@drawable/ic_baseline_public_24"
-                app:iconGravity="textStart"
-                app:iconPadding="6dp"
-                app:iconSize="18dp"
-                app:iconTint="@color/white" />
+                android:layout_gravity="center_vertical" />
 
             <androidx.appcompat.widget.SearchView
                 android:id="@+id/home_search"

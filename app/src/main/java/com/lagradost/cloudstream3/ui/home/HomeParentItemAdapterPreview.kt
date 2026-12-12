@@ -648,30 +648,8 @@ class HomeParentItemAdapterPreview(
             }
 
             (binding as? FragmentHomeHeadBinding)?.apply {
-                // Top-left: site selector; long-press opens the current site's own settings when available
-                // (the settings/menu button is a fixed overlay in HomeFragment)
-                homeTopSiteButton.setOnClickListener { view ->
-                    view.context.selectHomepage(viewModel.apiName.value) { api ->
-                        viewModel.loadAndCancel(api, forceReload = true, fromUI = true)
-                    }
-                }
-                homeTopSiteButton.setOnLongClickListener { view ->
-                    val plugin = APIHolder.getApiFromNameNull(viewModel.apiName.value)
-                        ?.sourcePlugin?.let { PluginManager.plugins[it] } as? Plugin
-                    val openSettings = plugin?.openSettings
-                    if (openSettings != null) {
-                        try {
-                            openSettings.invoke(view.context.getActivity() ?: view.context)
-                        } catch (e: Throwable) {
-                            logError(e)
-                        }
-                    } else {
-                        view.context.selectHomepage(viewModel.apiName.value) { api ->
-                            viewModel.loadAndCancel(api, forceReload = true, fromUI = true)
-                        }
-                    }
-                    true
-                }
+                // Settings/menu + site selector live in the fixed top bar
+                // overlay in HomeFragment, not in this scrolling header.
 
                 homeSearch.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
                     override fun onQueryTextSubmit(query: String): Boolean {
@@ -830,21 +808,8 @@ class HomeParentItemAdapterPreview(
                 // NOTE: do not observe apiName here. View.observe removes any
                 // existing observers for the same lifecycle owner/LiveData,
                 // which would detach HomeFragment's apiName observer (the one
-                // that updates the TV provider pill). HomeFragment updates this
-                // button's text instead; set the current value on attach here.
-                (binding as? FragmentHomeHeadBinding)?.apply {
-                    val name = viewModel.apiName.value
-                    if (name != null) {
-                        val buttonContext = homeTopSiteButton.context
-                        homeTopSiteButton.text = when (name) {
-                            noneApi.name -> buttonContext.getString(R.string.none)
-                            randomApi.name -> buttonContext.getString(R.string.home_random)
-                            else -> name
-                        }
-                        homeTopSiteButton.contentDescription =
-                            buttonContext.getString(R.string.home_site_options)
-                    }
-                }
+                // that updates the TV provider pill and the fixed phone
+                // site pill).
                 /*if (binding is FragmentHomeHeadTvBinding) {
                     observe(viewModel.apiName) { name ->
                         binding.homePreviewChangeApi.text = name

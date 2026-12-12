@@ -13,6 +13,7 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -320,6 +321,7 @@ object LanSync {
 
     fun statusText(status: JSONObject?): String {
         if (status == null || !status.optBoolean("ok", false)) return "Cihaza ulaşılamadı"
+        if (status.optBoolean("started", false)) return "TV'de başlatılıyor…"
         val state = if (status.optBoolean("isPlaying")) "Oynuyor" else "Duraklatıldı"
         val pos = if (status.has("positionMs") && !status.isNull("positionMs")) status.optLong("positionMs") else null
         val dur = if (status.has("durationMs") && !status.isNull("durationMs")) status.optLong("durationMs") else null
@@ -562,7 +564,23 @@ object LanSyncServer {
         val activity = activityRef.get()
             ?: return 404 to JSONObject().put("ok", false).put("error", "no_activity").toString()
         val status = onMainSync {
-            val player = findActivePlayer(activity) ?: return@onMainSync null
+            val player = findActivePlayer(activity)
+            if (player == null) {
+                // No active player yet (e.g. title was just sent here and
+                // its result page is showing): pressing play/pause should
+                // start playback by activating the focused play button.
+                if (command == "play" || command == "toggle") {
+                    activity.dispatchKeyEvent(
+                        KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+                    )
+                    activity.dispatchKeyEvent(
+                        KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)
+                    )
+                    return@onMainSync JSONObject().put("ok", true).put("started", true)
+                        .put("isPlaying", false)
+                }
+                return@onMainSync null
+            }
             when (command) {
                 "play" -> player.handleEvent(CSPlayerEvent.Play, PlayerEventSource.Sync)
                 "pause" -> player.handleEvent(CSPlayerEvent.Pause, PlayerEventSource.Sync)

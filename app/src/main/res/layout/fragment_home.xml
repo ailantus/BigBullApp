@@ -265,21 +265,54 @@
         tools:ignore="ContentDescription"
         tools:visibility="visible" />
 
-    <!-- Fixed top-left settings/menu button: always visible on phone home,
-         even when the hero header has scrolled away. Status-bar top margin
-         is added in HomeFragment via fixPaddingStatusbarMargin. -->
-    <ImageButton
-        android:id="@+id/home_fixed_menu_button"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+    <!-- Fixed top-left bar: settings/menu + site selector. Always visible
+         on phone home, even when the hero header has scrolled away.
+         Status-bar top margin is added in HomeFragment via
+         fixPaddingStatusbarMargin on the container. -->
+    <LinearLayout
+        android:id="@+id/home_fixed_top_bar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         android:layout_gravity="top|start"
         android:layout_marginStart="12dp"
         android:layout_marginTop="12dp"
-        android:background="@drawable/home_top_bar_button_bg"
-        android:contentDescription="@string/title_settings"
-        android:padding="11dp"
-        android:src="@drawable/ic_outline_settings_24"
-        app:tint="@color/white" />
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@+id/home_fixed_menu_button"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="@drawable/home_top_bar_button_bg"
+            android:contentDescription="@string/title_settings"
+            android:padding="11dp"
+            android:src="@drawable/ic_outline_settings_24"
+            app:tint="@color/white" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/home_fixed_site_button"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="8dp"
+            android:backgroundTint="#99000000"
+            android:contentDescription="@string/home_site_options"
+            android:ellipsize="end"
+            android:maxEms="6"
+            android:maxLines="1"
+            android:minHeight="0dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="12dp"
+            android:text="@string/home_source"
+            android:textAllCaps="false"
+            android:textColor="@color/white"
+            android:textSize="13sp"
+            app:icon="@drawable/ic_baseline_public_24"
+            app:iconGravity="textStart"
+            app:iconPadding="6dp"
+            app:iconSize="18dp"
+            app:iconTint="@color/white" />
+    </LinearLayout>
 
     <!-- Placeholder for TV layout random button - always hidden on phone -->
     <ImageView

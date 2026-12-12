@@ -795,12 +795,35 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             homeApiFab.isVisible = false
             refreshHomeSitesBar(this, currentApiName)
 
-            // Fixed top-left settings/menu button (always visible, even
-            // after the hero header scrolls away; phone only)
-            homeFixedMenuButton.isVisible = isLayout(PHONE)
-            fixPaddingStatusbarMargin(homeFixedMenuButton)
+            // Fixed top-left bar: settings/menu + site selector (always
+            // visible, even after the hero header scrolls away; phone only)
+            homeFixedTopBar.isVisible = isLayout(PHONE)
+            fixPaddingStatusbarMargin(homeFixedTopBar)
             homeFixedMenuButton.setOnClickListener { view ->
                 view.showMainNavPopupMenu(R.id.navigation_home)
+            }
+            homeFixedSiteButton.setOnClickListener { view ->
+                view.context.selectHomepage(currentApiName) { api ->
+                    homeViewModel.loadAndCancel(api, forceReload = true, fromUI = true)
+                }
+            }
+            homeFixedSiteButton.setOnLongClickListener { view ->
+                // Long-press opens the current site's own settings when available
+                val plugin = APIHolder.getApiFromNameNull(currentApiName)
+                    ?.sourcePlugin?.let { PluginManager.plugins[it] } as? Plugin
+                val openSettings = plugin?.openSettings
+                if (openSettings != null) {
+                    try {
+                        openSettings.invoke(view.context.getActivity() ?: view.context)
+                    } catch (e: Throwable) {
+                        logError(e)
+                    }
+                } else {
+                    view.context.selectHomepage(currentApiName) { api ->
+                        homeViewModel.loadAndCancel(api, forceReload = true, fromUI = true)
+                    }
+                }
+                true
             }
 
             homePreviewReloadProvider.setOnClickListener {
@@ -928,11 +951,8 @@ class HomeFragment : BaseFragment<FragmentHomeBinding>(
             binding.apply {
                 homeApiFab.text = displayApiName
                 homeChangeApi.text = displayApiName
-                // Phone hero site pill lives in the first recycler item; update
-                // it here if that header is currently attached (it re-binds
-                // from apiName on attach otherwise). No-op on TV (id absent).
-                homeMasterRecycler.findViewHolderForAdapterPosition(0)?.itemView
-                    ?.findViewById<TextView>(R.id.home_top_site_button)?.text = displayApiName
+                // Fixed top site pill (phone)
+                homeFixedSiteButton.text = displayApiName
                 homePreviewReloadProvider.isGone = (apiName == noneApi.name)
                 homePreviewSearchButton.isGone = (apiName == noneApi.name)
                 refreshHomeSitesBar(this, apiName)
