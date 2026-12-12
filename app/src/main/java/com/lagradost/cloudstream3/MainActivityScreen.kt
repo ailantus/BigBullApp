@@ -64,12 +64,13 @@ object MainActivityScreen : Screen {
                 remoteContentType = APK_CONTENT_TYPE,
                 versionName = BuildConfig.VERSION_NAME,
                 isPrerelease = BuildConfig.FLAVOR == "prerelease",
-                // The .debug build type is shipped non-debuggable for faster
-                // cold start on TV boxes, so also treat the .debug package
-                // id as debug here: no automatic update dialog on startup
-                // (manual update checks from Settings still work).
-                isDebug = BuildConfig.DEBUG ||
-                    BuildConfig.APPLICATION_ID.endsWith(".debug"),
+                // NOTE: the .debug build type ships non-debuggable for faster
+                // cold start, so BuildConfig.DEBUG is false there and the
+                // automatic update check runs. That is intentional: the
+                // latest GitHub release carries an asset named after the
+                // current versionName (e.g. "4.9.1.apk"), so no dialog shows
+                // until a differently-named release asset is published.
+                isDebug = BuildConfig.DEBUG,
                 buildSha = activity.currentCommitHash(),
                 settings = settings,
                 updater = ApkUpdater,
