@@ -743,6 +743,17 @@
                                 android:layout_marginTop="5dp"
                                 app:download_layout="@layout/download_button_layout" />
 
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/result_send_to_tv"
+                                style="@style/BlackButton"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="5dp"
+                                android:visibility="gone"
+                                android:text="@string/lan_send_to_tv"
+                                app:icon="@drawable/ic_baseline_public_24"
+                                tools:visibility="visible" />
+
                             <!--<androidx.core.widget.ContentLoadingProgressBar
                                     android:layout_width="match_parent"
                                     android:layout_height="20dp"

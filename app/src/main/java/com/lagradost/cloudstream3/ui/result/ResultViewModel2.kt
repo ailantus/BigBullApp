@@ -455,6 +455,10 @@ data class ExtractedTrailerData(
 
 class ResultViewModel2 : ViewModel() {
     private var currentResponse: LoadResponse? = null
+
+    /** Title url + api name + name of the currently shown result (for send-to-TV). */
+    fun currentTitleUrlAndApi(): Triple<String, String, String>? =
+        currentResponse?.let { Triple(it.url, it.apiName, it.name) }
     var EPISODE_RANGE_SIZE: Int = 20
     fun clear() {
         currentResponse = null

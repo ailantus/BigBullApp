@@ -706,6 +706,7 @@ object UIHelper {
             Triple(R.id.navigation_library, R.drawable.library_icon_selector, R.string.library),
             Triple(R.id.navigation_downloads, R.drawable.netflix_download, R.string.title_downloads),
             Triple(R.id.navigation_settings, R.drawable.settings_icon_selector, R.string.title_settings),
+            Triple(LAN_DEVICES_MENU_ID, R.drawable.ic_baseline_public_24, R.string.lan_devices_title),
         )
         items.forEachIndexed { index, (id, iconRes, titleRes) ->
             popup.menu.add(0, id, index, titleRes).apply {
@@ -717,6 +718,10 @@ object UIHelper {
 
         popup.setOnMenuItemClickListener { item ->
             val destinationId = item.itemId
+            if (destinationId == LAN_DEVICES_MENU_ID) {
+                context.getActivity()?.let { showDeviceLinkDialog(it) }
+                return@setOnMenuItemClickListener true
+            }
             if (destinationId == currentDestinationId) return@setOnMenuItemClickListener true
             try {
                 val activity = context.getActivity()

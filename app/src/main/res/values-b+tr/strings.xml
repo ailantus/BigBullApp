@@ -350,6 +350,13 @@
     <string name="home_source">Kaynak</string>
     <string name="home_sites">Siteler</string>
     <string name="home_site_options">Site seçenekleri</string>
+    <string name="lan_devices_title">Bağlı cihazlar</string>
+    <string name="lan_send_to_tv">TV\'ye Gönder</string>
+    <string name="lan_this_device">Bu cihaz</string>
+    <string name="lan_peer_ip">Cihaz IP adresi</string>
+    <string name="lan_find_device">Cihazı Bul</string>
+    <string name="lan_connect">Bağlan</string>
+    <string name="lan_sync_library">Kütüphaneyi Senkronize Et</string>
     <string name="home_random">Rastgele</string>
     <string name="coming_soon">Çok yakında…</string>
     <string name="quality_cam">Cam</string>
