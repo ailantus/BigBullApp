@@ -20,6 +20,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -44,6 +45,9 @@ import com.lagradost.cloudstream3.utils.AppUtils.parseJson
 import com.lagradost.cloudstream3.utils.AppUtils.toJson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -696,11 +700,72 @@ private fun remoteControlsRow(
         row.addView(button)
     }
     addButton(android.R.drawable.ic_media_previous, "Önceki bölüm", "prev")
-    addButton(android.R.drawable.ic_media_rew, "Geri sar", "seek_backward")
     addButton(android.R.drawable.ic_media_play, "Başlat / Duraklat", "toggle")
-    addButton(android.R.drawable.ic_media_ff, "İleri sar", "seek_forward")
     addButton(android.R.drawable.ic_media_next, "Sonraki bölüm", "next")
     return row
+}
+
+/**
+ * Seek bar with position polling for the linked device. Scrubbing sends a
+ * seek_to command on release; polling updates position/duration and the
+ * status text (skipped while the user is scrubbing). Cancel the returned
+ * Job when the hosting dialog is dismissed.
+ */
+private fun createSeekBarWithPolling(
+    activity: Activity,
+    peerProvider: () -> String?,
+    statusView: TextView,
+): Pair<SeekBar, Job> {
+    var scrubbing = false
+    val seekBar = SeekBar(activity).apply {
+        max = 1000
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar: SeekBar) {
+                scrubbing = true
+            }
+
+            override fun onStopTrackingTouch(bar: SeekBar) {
+                scrubbing = false
+                val peer = peerProvider()
+                if (peer.isNullOrBlank()) return
+                CoroutineScope(Dispatchers.IO).launch {
+                    val status = LanSync.sendControl(peer, "seek_to", bar.progress.toLong())
+                    activity.runOnUiThread { statusView.text = LanSync.statusText(status) }
+                }
+            }
+
+            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    statusView.text = "Konum: ${LanSync.formatPlaybackTime(progress.toLong())}"
+                }
+            }
+        })
+    }
+    val job = CoroutineScope(Dispatchers.IO).launch {
+        while (isActive) {
+            val peer = peerProvider()
+            if (!peer.isNullOrBlank()) {
+                val status = LanSync.playbackStatus(peer)
+                activity.runOnUiThread {
+                    if (!scrubbing && status != null && status.optBoolean("ok", false)) {
+                        val duration = if (!status.isNull("durationMs") && status.has("durationMs")) {
+                            status.optLong("durationMs")
+                        } else 0L
+                        val position = if (!status.isNull("positionMs") && status.has("positionMs")) {
+                            status.optLong("positionMs")
+                        } else 0L
+                        if (duration > 0) {
+                            seekBar.max = duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                            seekBar.progress = position.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                        }
+                        statusView.text = LanSync.statusText(status)
+                    }
+                }
+            }
+            delay(2000)
+        }
+    }
+    return seekBar to job
 }
 
 /** Remote-control dialog shown after sending a title to the peer device. */
@@ -715,18 +780,16 @@ fun showRemoteDialog(activity: Activity, peerIp: String) {
         gravity = Gravity.CENTER
     }
     layout.addView(status)
+    val (seekBar, pollingJob) = createSeekBarWithPolling(activity, { peerIp }, status)
+    layout.addView(seekBar)
     layout.addView(remoteControlsRow(activity, { peerIp }) { status.text = it })
 
-    AlertDialog.Builder(activity)
+    val dialog = AlertDialog.Builder(activity)
         .setTitle(activity.getString(R.string.lan_devices_title))
         .setView(layout)
         .setNegativeButton(android.R.string.cancel, null)
         .show()
-
-    CoroutineScope(Dispatchers.IO).launch {
-        val initial = LanSync.playbackStatus(peerIp)
-        activity.runOnUiThread { status.text = LanSync.statusText(initial) }
-    }
+    dialog.setOnDismissListener { pollingJob.cancel() }
 }
 
 /** Connection dialog shown from the top-left settings menu. */
@@ -764,6 +827,12 @@ fun showDeviceLinkDialog(activity: Activity) {
     fun setStatus(text: String) {
         activity.runOnUiThread { status.text = text }
     }
+
+    // Time bar for the linked device's playback (polling + scrub to seek)
+    val (seekBar, pollingJob) = createSeekBarWithPolling(activity, {
+        ipEdit.text?.toString()?.trim()?.takeIf { it.isNotBlank() } ?: LanSync.peerIp()
+    }, status)
+    layout.addView(seekBar)
 
     val buttons = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -847,9 +916,10 @@ fun showDeviceLinkDialog(activity: Activity) {
         }
     }
 
-    AlertDialog.Builder(activity)
+    val dialog = AlertDialog.Builder(activity)
         .setTitle(activity.getString(R.string.lan_devices_title))
         .setView(layout)
         .setNegativeButton(android.R.string.cancel, null)
         .show()
+    dialog.setOnDismissListener { pollingJob.cancel() }
 }
